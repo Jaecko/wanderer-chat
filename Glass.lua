@@ -981,10 +981,12 @@ local function OverChat()
 	local focus = U.MouseFocus and U.MouseFocus()
 	for _ = 1, 6 do
 		if type(focus) ~= "table" or not focus.GetName then return false end
+		-- (a protected window of the game, a trade above all: none of ours, and the game forbids an addon to look into it)
+		if focus.IsForbidden and focus:IsForbidden() then return false end
 		if focus == GeneralDockManager or carried[focus] then return true end
 		local name = U.Clean(U.Safe(focus.GetName, focus))
 		if type(name) == "string" and name:find("^ChatFrame%d+") then return true end
-		focus = focus.GetParent and focus:GetParent()
+		focus = U.Safe(focus.GetParent, focus)
 	end
 	return false
 end
