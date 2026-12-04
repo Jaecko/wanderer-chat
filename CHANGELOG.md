@@ -1,4 +1,4 @@
-# Wanderer Chat 1.3.30
+# Wanderer Chat 1.3.31
 
 ### Fixed
-- With a controller, a conversation you were reading at its end stays at its end when the hint line appears.
+- During a trade, the mouse over the money fields no longer raises an error.
