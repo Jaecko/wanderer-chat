@@ -81,8 +81,13 @@ local function AllConversations()
 end
 
 -- The oldest people go when there are too many: one line in the chat says so (pin someone to keep them).
-local function Trim()
+-- (keep: the conversation just written to counts as the newest, never the one to go, even when others came in the
+-- same second)
+local function Trim(keep)
 	local all = AllConversations()
+	for index, conversation in ipairs(all) do
+		if conversation.key == keep then table.insert(all, 1, table.remove(all, index)) break end
+	end
 	local gone = 0
 	for index = MAX_PEOPLE + 1, #all do
 		local key = all[index].key
@@ -1405,7 +1410,7 @@ local function OnMessage(event, text, name, guid, bnID, lineID)
 		talk.lines[#talk.lines + 1] = entry
 		while #talk.lines > MAX_LINES do table.remove(talk.lines, 1) end
 	end
-	Trim()
+	Trim(key)
 	-- The chat no longer shows it, so the game no longer rings: it rings here
 	-- with the game's own whisper sound instead (never both: a secret line, in a fight, stays in the chat, which rings).
 	if not me and not U.IsSecret(text) and ns.On("messagesSound") and HiddenInChat() and GetTime() - lastSound >= SOUND_COOLDOWN then
