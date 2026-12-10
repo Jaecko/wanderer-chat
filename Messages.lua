@@ -86,7 +86,9 @@ local function Trim()
 	local gone = 0
 	for index = MAX_PEOPLE + 1, #all do
 		local key = all[index].key
-		if not all[index].talk.pinned then -- a pinned conversation is never forgotten
+		-- (a pinned conversation, or one with something unread, is kept; past twice the limit, a burst of strangers,
+		-- the oldest unread go too: the saved list never grows without end)
+		if not all[index].talk.pinned and ((all[index].talk.unread or 0) <= 0 or index > MAX_PEOPLE * 2) then
 			if IsBattleNet(key) then session[key] = nil else Store()[key] = nil end
 			gone = gone + 1
 		end

@@ -99,13 +99,20 @@ end
 -- The chat windows in sight now: the tab in front of the dock, any window apart; shown and not faded.
 local function InSight()
 	local list = {}
-	for index = 1, NUM_CHAT_WINDOWS or 10 do
-		local frame = _G["ChatFrame" .. index]
+	local function Add(index, frame)
 		if type(frame) == "table" and frame.IsVisible and frame:IsVisible() and not ns.IsCombatLogFrame(frame)
 			and not ns.IsDebugTab(index) then
 			local alpha = frame.GetEffectiveAlpha and U.Clean(U.Safe(frame.GetEffectiveAlpha, frame))
 			if type(alpha) ~= "number" or alpha >= FADED then list[#list + 1] = frame end
 		end
+	end
+	local fixed = NUM_CHAT_WINDOWS or 10
+	for index = 1, fixed do Add(index, _G["ChatFrame" .. index]) end
+	-- The whisper windows the game opened apart read as much as the others.
+	for _, name in ipairs(type(CHAT_FRAMES) == "table" and CHAT_FRAMES or {}) do
+		local frame = _G[name]
+		local index = type(frame) == "table" and frame.GetID and frame:GetID()
+		if type(index) == "number" and index > fixed then Add(index, frame) end
 	end
 	return list
 end
