@@ -1,5 +1,4 @@
-# Wanderer Chat 1.3.32
+# Wanderer Chat 1.3.33
 
 ### Fixed
-- Alerts: a whisper window of its own counts as text already read, like the main chat windows.
-- Conversations with unread messages are kept when the list grows past forty.
+- Whispers: when many people write in the same second, the conversation that just came in is never the one cleared to make room.
