@@ -38,10 +38,19 @@ end
 
 -- Dressing -------------------------------------------------------------------------------------------------------
 
--- The tooltips' font, at the size of words chosen in Wanderer.
+-- The tooltips' font, at the size of words chosen in Wanderer ("Size of the windows' words").
 local function Font()
 	local object = Skin.FontFor and Skin.FontFor("GameTooltipText")
 	return type(object) == "table" and object.GetFont and object or nil
+end
+
+-- A bubble belongs to the world, not to the interface: the interface's scale does not reach it, so its words and
+-- edges would look bigger than the same ones in the chat or a tooltip. This brings them to the interface's size.
+local function Ratio(holder)
+	local ui = Clean(U.Safe(UIParent.GetEffectiveScale, UIParent))
+	local own = Clean(U.Safe(holder.GetEffectiveScale, holder))
+	if type(ui) == "number" and type(own) == "number" and ui > 0 and own > 0 then return ui / own end
+	return 1
 end
 
 -- The game's art of the bubble (its nine pieces), told apart from its words and its tail.
@@ -94,7 +103,13 @@ local function Fill(holder, state)
 	for _, each in ipairs(state.pieces) do each[1]:SetAlpha(0) end
 	if holder.Tail then holder.Tail:SetAlpha(0) end
 	local font = Font()
-	if font and string.SetFontObject then string:SetFontObject(font) end
+	local path, size, flags
+	if font then path, size, flags = font:GetFont() end
+	if path and size then
+		string:SetFont(path, math.max(6, size * Ratio(holder)), flags or "")
+	elseif font and string.SetFontObject then
+		string:SetFontObject(font)
+	end
 	string:SetTextColor(WORDS[1], WORDS[2], WORDS[3], 1)
 end
 
@@ -105,6 +120,7 @@ local function Dress(holder)
 		dressed[holder] = state
 	end
 	state.on = true
+	state.plate:SetScale(Ratio(holder))
 	state.plate:Show()
 	-- (the tooltips' look as it is now: their style may have changed since)
 	if state.skin and state.skin.ApplyStyle then pcall(state.skin.ApplyStyle, state.skin) end
