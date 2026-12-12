@@ -244,4 +244,6 @@ ns.LOCALES.zhCN = {
 	MESSAGES_TRIMMED = "已忘记%d段最早的对话。只保留最近的%d段，置顶的始终保留。",
 	MESSAGES_NEW = "新消息",
 	MESSAGES_PAD_SCROLL = "右摇杆：滚动对话",
+	WORLD_BUBBLES = "玻璃质感对话气泡",
+	WORLD_BUBBLES_DESC = "把游戏在世界中头顶显示的气泡换成聊天的深色玻璃外观，说话者的名字带颜色，在地下城和团队副本中则保留游戏自己的气泡。",
 }

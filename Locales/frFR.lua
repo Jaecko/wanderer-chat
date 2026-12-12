@@ -244,4 +244,6 @@ ns.LOCALES.frFR = {
 	MESSAGES_TRIMMED = "Conversations les plus anciennes oubliées : %d. Les %d plus récentes sont gardées, les épinglées toujours.",
 	MESSAGES_NEW = "Nouveau",
 	MESSAGES_PAD_SCROLL = "Stick droit : faire défiler la conversation",
+	WORLD_BUBBLES = "Bulles de dialogue en verre",
+	WORLD_BUBBLES_DESC = "Habille en verre sombre, avec le nom de celui qui parle en couleur, les bulles que le jeu dessine au-dessus des têtes dans le monde, et laisse celles du jeu en donjon et en raid.",
 }

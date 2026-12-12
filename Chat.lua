@@ -20,6 +20,7 @@ ns.DEFAULTS = {
 	look = "glass",
 	lookReset2 = false, -- (glass made the display of every profile once, in the glass round)
 	glassFade = 20, -- in glass, seconds a line stays before it fades (0: always)
+	worldBubbles = true, -- the speech bubbles over heads in the world dressed in glass (Bubbles.lua; the game's own in an instance)
 	shortChannels = true, -- "[2. Trade - City]" as "[2. Trade]"
 	-- The tabs "Create the chat tabs" makes.
 	group = true, guild = true, whispers = true, channels = true,
@@ -620,6 +621,7 @@ local function Start()
 	end
 	-- (glass first: the lines of before, put back by the comforts, come dressed)
 	if ns.InitGlass then ns.InitGlass() end
+	if ns.InitBubbles then ns.InitBubbles() end
 	ns.InitComfort()
 	ns.InitMessages()
 	ns.InitTabs()

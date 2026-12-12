@@ -1229,6 +1229,8 @@ function ns.GlassDecor(line) return decor[line] end
 function ns.GlassHolds(frame) return active and dressed[frame] ~= nil end
 
 function ns.RefreshGlass()
+	-- (the world's speech bubbles follow the glass look: dressed with it, given back with it)
+	if ns.RefreshBubbles then ns.RefreshBubbles() end
 	if not under then return end
 	if Blocked() then
 		waiting = true

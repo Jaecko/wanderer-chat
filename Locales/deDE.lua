@@ -244,4 +244,6 @@ ns.LOCALES.deDE = {
 	MESSAGES_TRIMMED = "Älteste Gespräche vergessen: %d. Die %d neuesten bleiben, angeheftete immer.",
 	MESSAGES_NEW = "Neu",
 	MESSAGES_PAD_SCROLL = "Rechter Stick: Unterhaltung scrollen",
+	WORLD_BUBBLES = "Sprechblasen aus Glas",
+	WORLD_BUBBLES_DESC = "Kleidet die Blasen, die das Spiel in der Welt über den Köpfen zeigt, in das dunkle Glas des Chats, mit dem Namen des Sprechers in Farbe, und lässt in Dungeons und Raids die des Spiels.",
 }
