@@ -1,25 +1,23 @@
 local _, ns = ...
 
--- The speech bubbles the game draws over heads in the world (say, yell, what an NPC says, your group), dressed in
--- the chat's glass: the same dark ground, the kit's font, the words in a neutral light, the speaker's name on top
--- (the class color for a player, a soft gold for a creature). The game's own bubble option stays the player's: no
+-- The speech bubbles the game draws over heads in the world (say, yell, what an NPC says, your group), dressed as
+-- Wanderer's tooltips (the kit's own tooltip skin, whatever the chat's look or the colors chosen in it): the kit's font, the words in a neutral light, the speaker's name on top (the
+-- class color for a player, a soft gold for a creature). The game's own bubble option stays the player's: no
 -- bubble is made here, only the ones the game shows are dressed.
 -- Safe by construction: the game forbids touching bubbles in an instance (C_ChatBubbles hands none out there, and
 -- nothing is tried): they stay the game's own, silently. Looked for only after a chat line that makes a bubble (the
 -- next frame, then a moment later), never each frame. Each bubble is dressed once, then kept dressed (its words
--- and name read again when the game gives it a new line). Off, or another look: every piece back as it was.
+-- and name read again when the game gives it a new line). Off: every piece back as it was.
 
 local W = Wanderer
 local U = W and W.Util
 local Skin = W and W.Skin
 local Clean = U and U.Clean
 
-local INK = { 0.055, 0.059, 0.071 } -- the glass' ground (Glass.lua)
-local WORDS = { 0.91, 0.894, 0.855 }
-local GROUND = 0.82
-local EDGE_ALPHA, EDGE_PLAIN = 0.6, 0.14
+local WORDS = { 0.95, 0.93, 0.88 } -- the words, in the tooltips' light
 local NAME_SCALE = 0.85
 local NAME_AIR = 3 -- room under the name
+local NAME_PAD = 12 -- the name's distance from the bubble's sides
 local KEEP, MOST = 30, 16 -- seconds a line is remembered for its speaker, how many lines
 
 -- The events that make a bubble: said near you (the world), a creature, your group (when the game shows them).
@@ -38,7 +36,7 @@ end
 
 local function Wanted()
 	local settings = ns.Settings()
-	return ns.On() and settings and settings.worldBubbles and settings.look == "glass" and not ns.Yields("chatLook")
+	return ns.On() and settings and settings.worldBubbles and not ns.Yields("chatLook")
 		and C_ChatBubbles ~= nil and C_ChatBubbles.GetAllChatBubbles ~= nil and true or false
 end
 
@@ -92,27 +90,30 @@ end
 
 local function Make(holder)
 	local state = { texts = {} }
-	state.edge = holder:CreateTexture(nil, "BACKGROUND", nil, -8)
-	state.edge.wandererBubble = true
-	state.edge:SetAllPoints(holder)
-	state.ground = holder:CreateTexture(nil, "BACKGROUND", nil, -7)
-	state.ground.wandererBubble = true
-	state.ground:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
-	state.ground:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -1, 1)
-	state.ground:SetColorTexture(INK[1], INK[2], INK[3], GROUND)
-	state.name = holder:CreateFontString(nil, "OVERLAY")
+	-- The ground, a tooltip of the kit under the bubble's words (a frame of the bubble itself, one level below it).
+	local parent = holder:GetParent() or holder
+	local ok, plate = pcall(CreateFrame, "Frame", nil, parent, "TooltipBackdropTemplate")
+	if not (ok and plate) then plate = CreateFrame("Frame", nil, parent) end
+	plate.wandererBubble = true
+	plate:SetFrameStrata(holder:GetFrameStrata())
+	plate:SetFrameLevel(math.max(0, holder:GetFrameLevel() - 1))
+	state.skin = Skin.Attach and Skin.Attach(plate)
+	if state.skin then state.skin.minOpacity = rawget(Skin, "TOOLTIP_MIN_OPACITY") or state.skin.minOpacity end
+	state.plate = plate
+	state.name = plate:CreateFontString(nil, "OVERLAY")
 	state.name.wandererBubble = true
 	state.name:SetJustifyH("LEFT")
 	if state.name.SetWordWrap then state.name:SetWordWrap(false) end
+	if state.name.SetShadowOffset then
+		state.name:SetShadowOffset(1, -1)
+		state.name:SetShadowColor(0, 0, 0, 0.9)
+	end
 	-- (what the game had: to give back)
 	local string = holder.String
 	state.fontObject = string.GetFontObject and string:GetFontObject() or nil
 	state.font, state.size, state.flags = string:GetFont()
 	state.r, state.g, state.b, state.a = string:GetTextColor()
-	if holder.Tail then
-		state.tailColor = { holder.Tail.GetVertexColor and holder.Tail:GetVertexColor() }
-		state.tailDesaturated = holder.Tail.IsDesaturated and holder.Tail:IsDesaturated() or false
-	end
+	if holder.Tail then state.tailAlpha = holder.Tail:GetAlpha() end
 	state.pieces = {}
 	for _, region in ipairs(Pieces(holder)) do
 		state.pieces[#state.pieces + 1] = { region, region:GetAlpha() }
@@ -120,32 +121,26 @@ local function Make(holder)
 	return state
 end
 
--- The room for the name over the words: our own ground and edge reach a line higher (only when the speaker is
--- known). The bubble's own points are never touched: the game lays its bubbles out again each frame.
-local function Room(holder, state, height)
-	if state.room == height then return end
-	state.room = height
-	state.edge:ClearAllPoints()
-	state.edge:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, height)
-	state.edge:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 0, 0)
-	state.ground:ClearAllPoints()
-	state.ground:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, height - 1)
-	state.ground:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -1, 1)
+-- The ground over the bubble: a line higher for the name (only when the speaker is known), wider when the name is
+-- longer than the words. The bubble's own points are never touched: the game lays its bubbles out again each frame.
+local function Room(holder, state, height, wider)
+	if state.room == height and state.wider == wider then return end
+	state.room, state.wider = height, wider
+	state.plate:ClearAllPoints()
+	state.plate:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, height)
+	state.plate:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", wider, 0)
+	if state.skin and state.skin.Layout then pcall(state.skin.Layout, state.skin) end
 end
 
-local function Colors(state, who)
+-- The name's color: the class color for a player, a soft gold for a creature.
+local function NameColor(who)
 	local r, g, b
-	if who and not who.npc then
+	if not who.npc then
 		local _, class = U.Safe(GetPlayerInfoByGUID, who.guid)
 		r, g, b = U.ClassColor(Clean(class))
 	end
-	if not r and who then r, g, b = unpack(Gold()) end
-	if r then
-		state.edge:SetColorTexture(r, g, b, EDGE_ALPHA)
-		state.name:SetTextColor(r, g, b)
-	else
-		state.edge:SetColorTexture(1, 1, 1, EDGE_PLAIN)
-	end
+	if not r then r, g, b = unpack(Gold()) end
+	return r, g, b
 end
 
 -- The words and the speaker, read again when the bubble holds other words.
@@ -154,24 +149,28 @@ local function Fill(holder, state)
 	local text = Clean(string:GetText())
 	if state.text == text and state.filled then return end
 	state.text, state.filled = text, true
-	-- (the game's bubble art, its words' color: set again, the game may have set them for these words)
+	-- (the game's bubble art, its tail, its words' color: set again, the game may have set them for these words)
 	for _, each in ipairs(state.pieces) do each[1]:SetAlpha(0) end
+	if holder.Tail then holder.Tail:SetAlpha(0) end
 	string:SetTextColor(WORDS[1], WORDS[2], WORDS[3], 1)
 	local who = Speaker(text)
-	Colors(state, who)
 	local path = FontPath() or state.font
 	if who and path and state.size then
-		state.name:SetFont(path, math.max(8, math.floor(state.size * NAME_SCALE + 0.5)), "")
+		local size = math.max(8, math.floor(state.size * NAME_SCALE + 0.5))
+		state.name:SetFont(path, size, "")
+		state.name:SetTextColor(NameColor(who))
 		state.name:SetText(who.name)
 		state.name:ClearAllPoints()
-		state.name:SetPoint("TOPLEFT", holder, "TOPLEFT", 12, math.floor(state.size * NAME_SCALE + 0.5) - 3)
-		state.name:SetPoint("RIGHT", holder, "RIGHT", -12, 0)
+		state.name:SetPoint("TOPLEFT", holder, "TOPLEFT", NAME_PAD, size - 3)
 		state.name:Show()
-		Room(holder, state, math.floor(state.size * NAME_SCALE + 0.5) + NAME_AIR)
+		-- (a name longer than the words: the ground grows to the right, the name never cut)
+		local width = Clean(U.Safe(holder.GetWidth, holder)) or 0
+		local need = (Clean(U.Safe(state.name.GetStringWidth, state.name)) or 0) + NAME_PAD * 2
+		Room(holder, state, size + NAME_AIR, math.max(0, math.ceil(need - width)))
 	else
 		state.name:SetText("")
 		state.name:Hide()
-		Room(holder, state, 0)
+		Room(holder, state, 0, 0)
 	end
 end
 
@@ -185,24 +184,18 @@ local function Dress(holder)
 		state.on = true
 		local path = FontPath()
 		if path and state.size then holder.String:SetFont(path, state.size, state.flags or "") end
-		-- (the game's tail kept, in the glass' ink)
-		if holder.Tail then
-			if holder.Tail.SetDesaturated then holder.Tail:SetDesaturated(true) end
-			if holder.Tail.SetVertexColor then holder.Tail:SetVertexColor(INK[1], INK[2], INK[3]) end
-		end
 	end
-	state.edge:Show()
-	state.ground:Show()
+	state.plate:Show()
+	-- (the tooltips' look as it is now: their style may have changed since)
+	if state.skin and state.skin.ApplyStyle then pcall(state.skin.ApplyStyle, state.skin) end
 	Fill(holder, state)
 end
 
 local function Undress(holder, state)
-	state.edge:Hide()
-	state.ground:Hide()
+	state.plate:Hide()
 	state.name:SetText("")
-	state.name:Hide()
 	for _, each in ipairs(state.pieces) do each[1]:SetAlpha(each[2] or 1) end
-	Room(holder, state, 0)
+	if holder.Tail then holder.Tail:SetAlpha(state.tailAlpha or 1) end
 	local string = holder.String
 	if state.fontObject and string.SetFontObject then
 		string:SetFontObject(state.fontObject)
@@ -210,11 +203,6 @@ local function Undress(holder, state)
 		string:SetFont(state.font, state.size or 12, state.flags or "")
 	end
 	string:SetTextColor(state.r or 1, state.g or 1, state.b or 1, state.a or 1)
-	if holder.Tail then
-		if holder.Tail.SetDesaturated then holder.Tail:SetDesaturated(state.tailDesaturated and true or false) end
-		local c = state.tailColor
-		if holder.Tail.SetVertexColor and c and c[1] then holder.Tail:SetVertexColor(c[1], c[2], c[3], c[4] or 1) end
-	end
 	state.on, state.filled, state.text = false, false, nil
 end
 
@@ -241,11 +229,7 @@ end
 -- whatever the rest does)
 local function UndressAll()
 	for holder, state in pairs(dressed) do
-		pcall(function()
-			state.edge:Hide()
-			state.ground:Hide()
-			state.name:Hide()
-		end)
+		pcall(state.plate.Hide, state.plate)
 		pcall(Undress, holder, state)
 	end
 end
