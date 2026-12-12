@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- The speech bubbles the game draws over heads in the world (say, yell, what an NPC says, your group), dressed as
 -- Wanderer's tooltips (the kit's own tooltip skin, whatever the chat's look or the colors chosen in it), the words
--- in the tooltips' font at Wanderer's own size of words, in a neutral light. The game's own bubble option stays the
+-- in the tooltips' font at the size of the chat's lines, in a neutral light. The game's own bubble option stays the
 -- player's: no bubble is made here, only the ones the game shows are dressed.
 -- Safe by construction: the game forbids touching bubbles in an instance (C_ChatBubbles hands none out there, and
 -- nothing is tried): they stay the game's own, silently. Looked for only after a chat line that makes a bubble (the
@@ -38,7 +38,7 @@ end
 
 -- Dressing -------------------------------------------------------------------------------------------------------
 
--- The tooltips' font, at the size of words chosen in Wanderer ("Size of the windows' words").
+-- The tooltips' font (its size: the chat's lines', below).
 local function Font()
 	local object = Skin.FontFor and Skin.FontFor("GameTooltipText")
 	return type(object) == "table" and object.GetFont and object or nil
@@ -105,6 +105,10 @@ local function Fill(holder, state)
 	local font = Font()
 	local path, size, flags
 	if font then path, size, flags = font:GetFont() end
+	-- (the words at the size of the chat's own lines, as they read in the chat window)
+	local chat = _G.ChatFrame1
+	local chatSize = chat and chat.GetFont and select(2, U.Safe(chat.GetFont, chat))
+	if type(Clean(chatSize)) == "number" then size = Clean(chatSize) end
 	if path and size then
 		string:SetFont(path, math.max(6, size * Ratio(holder)), flags or "")
 	elseif font and string.SetFontObject then
