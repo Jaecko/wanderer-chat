@@ -245,5 +245,5 @@ ns.LOCALES.koKR = {
 	MESSAGES_NEW = "새 메시지",
 	MESSAGES_PAD_SCROLL = "오른쪽 스틱: 대화 스크롤",
 	WORLD_BUBBLES = "툴팁 같은 말풍선",
-	WORLD_BUBBLES_DESC = "월드에서 머리 위에 게임이 그리는 말풍선을 Wanderer 툴팁처럼 꾸미고 글자는 Wanderer 크기로 표시합니다. 던전과 공격대에서는 게임 말풍선을 그대로 둡니다.",
+	WORLD_BUBBLES_DESC = "월드에서 머리 위에 게임이 그리는 말풍선을 Wanderer 툴팁처럼 꾸미고 글자는 채팅 줄과 같은 크기로 표시합니다. 던전과 공격대에서는 게임 말풍선을 그대로 둡니다.",
 }

@@ -245,5 +245,5 @@ ns.LOCALES.itIT = {
 	MESSAGES_NEW = "Nuovo",
 	MESSAGES_PAD_SCROLL = "Levetta destra: scorri la conversazione",
 	WORLD_BUBBLES = "Fumetti come i tooltip",
-	WORLD_BUBBLES_DESC = "Veste come i tooltip di Wanderer i fumetti che il gioco disegna sopra le teste nel mondo, con le parole alla dimensione di Wanderer, e lascia quelli del gioco nelle spedizioni e nelle incursioni.",
+	WORLD_BUBBLES_DESC = "Veste come i tooltip di Wanderer i fumetti che il gioco disegna sopra le teste nel mondo, con le parole alla dimensione delle righe della tua chat, e lascia quelli del gioco nelle spedizioni e nelle incursioni.",
 }

@@ -245,5 +245,5 @@ ns.LOCALES.zhTW = {
 	MESSAGES_NEW = "新訊息",
 	MESSAGES_PAD_SCROLL = "右搖桿：捲動對話",
 	WORLD_BUBBLES = "像滑鼠提示一樣的對話氣泡",
-	WORLD_BUBBLES_DESC = "將遊戲在世界中頭頂繪製的對話氣泡裝扮成 Wanderer 滑鼠提示的樣子，文字使用 Wanderer 的字級；地城和團隊副本中保留遊戲原樣。",
+	WORLD_BUBBLES_DESC = "將遊戲在世界中頭頂繪製的對話氣泡裝扮成 Wanderer 滑鼠提示的樣子，文字與聊天行同樣大小；地城和團隊副本中保留遊戲原樣。",
 }
