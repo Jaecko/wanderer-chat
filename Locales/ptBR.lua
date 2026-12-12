@@ -244,6 +244,6 @@ ns.LOCALES.ptBR = {
 	MESSAGES_TRIMMED = "Conversas mais antigas esquecidas: %d. As %d mais recentes ficam, as fixadas sempre.",
 	MESSAGES_NEW = "Novo",
 	MESSAGES_PAD_SCROLL = "Analógico direito: rolar a conversa",
-	WORLD_BUBBLES = "Balões de fala em vidro",
-	WORLD_BUBBLES_DESC = "Veste de vidro escuro, com o nome de quem fala em cor, os balões que o jogo desenha sobre as cabeças no mundo, e deixa os do jogo em masmorras e raides.",
+	WORLD_BUBBLES = "Balões de fala como dicas",
+	WORLD_BUBBLES_DESC = "Veste como as dicas do Wanderer os balões que o jogo desenha sobre as cabeças no mundo, com as palavras no tamanho do Wanderer, e deixa os do jogo em masmorras e raides.",
 }

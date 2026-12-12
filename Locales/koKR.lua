@@ -244,6 +244,6 @@ ns.LOCALES.koKR = {
 	MESSAGES_TRIMMED = "오래된 대화 %d개를 잊었습니다. 최근 %d개만 남고, 고정한 대화는 항상 남습니다.",
 	MESSAGES_NEW = "새 메시지",
 	MESSAGES_PAD_SCROLL = "오른쪽 스틱: 대화 스크롤",
-	WORLD_BUBBLES = "유리 말풍선",
-	WORLD_BUBBLES_DESC = "월드에서 머리 위에 표시되는 말풍선을 채팅의 어두운 유리 모습과 색으로 표시한 말하는 이의 이름으로 바꾸고, 던전과 공격대에서는 게임 기본 말풍선을 그대로 둡니다.",
+	WORLD_BUBBLES = "툴팁 같은 말풍선",
+	WORLD_BUBBLES_DESC = "월드에서 머리 위에 게임이 그리는 말풍선을 Wanderer 툴팁처럼 꾸미고 글자는 Wanderer 크기로 표시합니다. 던전과 공격대에서는 게임 말풍선을 그대로 둡니다.",
 }

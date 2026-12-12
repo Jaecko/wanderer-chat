@@ -248,8 +248,8 @@ local LOCALES = {
 		MESSAGES_TRIMMED = "Oldest conversations forgotten: %d. The %d most recent are kept, pinned ones always.",
 		MESSAGES_NEW = "New",
 		MESSAGES_PAD_SCROLL = "Right stick: scroll the conversation",
-		WORLD_BUBBLES = "Speech bubbles in glass",
-		WORLD_BUBBLES_DESC = "Dresses the bubbles the game draws over heads in the world in the chat's dark glass, with the speaker's name in color, and leaves the game's own in dungeons and raids.",
+		WORLD_BUBBLES = "Speech bubbles like tooltips",
+		WORLD_BUBBLES_DESC = "Dresses the bubbles the game draws over heads in the world like Wanderer's tooltips, the words at Wanderer's size, and leaves the game's own in dungeons and raids.",
 	},
 }
 ns.LOCALES = LOCALES

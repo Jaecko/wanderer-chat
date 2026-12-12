@@ -244,6 +244,6 @@ ns.LOCALES.esES = {
 	MESSAGES_TRIMMED = "Conversaciones más antiguas olvidadas: %d. Se guardan las %d más recientes, las fijadas siempre.",
 	MESSAGES_NEW = "Nuevo",
 	MESSAGES_PAD_SCROLL = "Stick derecho: desplazar la conversación",
-	WORLD_BUBBLES = "Bocadillos de cristal",
-	WORLD_BUBBLES_DESC = "Viste de cristal oscuro, con el nombre de quien habla en color, los bocadillos que el juego dibuja sobre las cabezas en el mundo, y deja los del juego en mazmorras y bandas.",
+	WORLD_BUBBLES = "Bocadillos como descripciones emergentes",
+	WORLD_BUBBLES_DESC = "Viste como las descripciones emergentes de Wanderer los bocadillos que el juego dibuja sobre las cabezas en el mundo, con las palabras al tamaño de Wanderer, y deja los del juego en mazmorras y bandas.",
 }

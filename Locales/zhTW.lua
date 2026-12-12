@@ -244,6 +244,6 @@ ns.LOCALES.zhTW = {
 	MESSAGES_TRIMMED = "已忘記%d段最早的對話。只保留最近的%d段，置頂的始終保留。",
 	MESSAGES_NEW = "新訊息",
 	MESSAGES_PAD_SCROLL = "右搖桿：捲動對話",
-	WORLD_BUBBLES = "玻璃質感對話氣泡",
-	WORLD_BUBBLES_DESC = "把遊戲在世界中頭上顯示的氣泡換成聊天的深色玻璃外觀，說話者的名字帶顏色，在地城和團隊副本中則保留遊戲自己的氣泡。",
+	WORLD_BUBBLES = "像滑鼠提示一樣的對話氣泡",
+	WORLD_BUBBLES_DESC = "將遊戲在世界中頭頂繪製的對話氣泡裝扮成 Wanderer 滑鼠提示的樣子，文字使用 Wanderer 的字級；地城和團隊副本中保留遊戲原樣。",
 }
