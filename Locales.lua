@@ -250,6 +250,7 @@ local LOCALES = {
 		MESSAGES_PAD_SCROLL = "Right stick: scroll the conversation",
 		WORLD_BUBBLES = "Speech bubbles like tooltips",
 		WORLD_BUBBLES_DESC = "Dresses the bubbles the game draws over heads in the world like Wanderer's tooltips, the words at the size of your chat's lines, and leaves the game's own in dungeons and raids.",
+		SEARCH_OPEN = "Search",
 	},
 }
 ns.LOCALES = LOCALES

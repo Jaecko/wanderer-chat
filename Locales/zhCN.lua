@@ -246,4 +246,5 @@ ns.LOCALES.zhCN = {
 	MESSAGES_PAD_SCROLL = "右摇杆：滚动对话",
 	WORLD_BUBBLES = "像鼠标提示一样的对话气泡",
 	WORLD_BUBBLES_DESC = "将游戏在世界中头顶绘制的对话气泡装扮成 Wanderer 鼠标提示的样子，文字与聊天行同样大小；地下城和团队副本中保留游戏原样。",
+	SEARCH_OPEN = "搜索",
 }

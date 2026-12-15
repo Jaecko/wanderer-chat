@@ -246,4 +246,5 @@ ns.LOCALES.deDE = {
 	MESSAGES_PAD_SCROLL = "Rechter Stick: Unterhaltung scrollen",
 	WORLD_BUBBLES = "Sprechblasen wie Tooltips",
 	WORLD_BUBBLES_DESC = "Kleidet die Blasen, die das Spiel in der Welt über Köpfen zeichnet, wie Wanderers Tooltips, die Worte in der Größe deiner Chatzeilen, und lässt in Dungeons und Schlachtzügen die des Spiels.",
+	SEARCH_OPEN = "Suchen",
 }

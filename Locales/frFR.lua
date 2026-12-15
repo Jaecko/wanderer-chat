@@ -246,4 +246,5 @@ ns.LOCALES.frFR = {
 	MESSAGES_PAD_SCROLL = "Stick droit : faire défiler la conversation",
 	WORLD_BUBBLES = "Bulles de dialogue comme les infobulles",
 	WORLD_BUBBLES_DESC = "Habille comme les infobulles de Wanderer les bulles que le jeu dessine au-dessus des têtes dans le monde, les mots à la taille des lignes de votre chat, et laisse celles du jeu en donjon et en raid.",
+	SEARCH_OPEN = "Rechercher",
 }

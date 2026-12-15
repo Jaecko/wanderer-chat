@@ -246,4 +246,5 @@ ns.LOCALES.ptBR = {
 	MESSAGES_PAD_SCROLL = "Analógico direito: rolar a conversa",
 	WORLD_BUBBLES = "Balões de fala como dicas",
 	WORLD_BUBBLES_DESC = "Veste como as dicas do Wanderer os balões que o jogo desenha sobre as cabeças no mundo, com as palavras no tamanho das linhas do seu chat, e deixa os do jogo em masmorras e raides.",
+	SEARCH_OPEN = "Buscar",
 }
