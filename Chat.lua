@@ -623,7 +623,17 @@ local function Start()
 	ns.ready = true
 	-- For the other addons (Wanderer's ChatInsert asks first): a link put in the messages' answer line while you
 	-- write in it, true when it went there. (Chat off: false, the game's chat box takes it.)
-	_G.WandererChat = { Insert = function(text) return ns.On() and ns.MessagesInsert(text) or false end }
+	-- ReadAd(text): a group sought (Channels.lua); Who(name, done): a /who on one name, asked once (Messages.lua);
+	-- Heard(fn): every public channel line and whisper the chat kept (fn(line), as Heard fires them), false while the chat is off.
+	_G.WandererChat = {
+		Insert = function(text) return ns.On() and ns.MessagesInsert(text) or false end,
+		ReadAd = function(text) return ns.ReadAd(text) end,
+		Who = function(name, done) return ns.On() and ns.AskWho(name, done) or false end,
+		Active = function() return ns.On() end,
+		Heard = function(fn)
+			if type(fn) == "function" then ns.Heard.On(function(line) if line.kind == "channel" or line.kind == "whisper" then fn(line) end end) end
+		end,
+	}
 	-- (the tabs renamed, opened or closed: the Wanderer tab looked for again)
 	for _, name in ipairs({ "FCF_OpenNewWindow", "FCF_Close", "FCF_SetWindowName" }) do
 		if _G[name] then hooksecurefunc(name, TabsChanged) end

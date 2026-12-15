@@ -43,14 +43,13 @@ local function YourWords()
 	return yours
 end
 
--- The dungeons of your level: { name, words, weak } (their names read once, in your language).
-local ofLevel, level
-local function OfLevel()
-	local now = U.Clean(U.Safe(UnitLevel, "player")) or 1
-	if level == now and ofLevel then return ofLevel end
+-- Every dungeon: { key (its area), name, words, weak, low, high } (their names read once, in your language).
+local everyDungeon
+local function Dungeons()
+	if everyDungeon then return everyDungeon end
 	local list, named = {}, true
 	for _, place in ipairs(W.ZoneLevels() or {}) do
-		if place.kind == "dungeon" and place.low and now >= place.low - LEVELS and now <= place.high + LEVELS then
+		if place.kind == "dungeon" and place.low then
 			local name, short = U.AreaName(place.area), SHORT[place.area] or ""
 			local words, weak = {}, {}
 			for _, word in ipairs(ns.List(short)) do
@@ -58,11 +57,24 @@ local function OfLevel()
 			end
 			if name then words[#words + 1] = U.Upper(name) else named = false end
 			-- (a dungeon with neither a name known yet nor a short name: nothing to find it by)
-			if words[1] or weak[1] then list[#list + 1] = { name = name or short:match("^~?([^,]+)"), words = words, weak = weak } end
+			if words[1] or weak[1] then
+				list[#list + 1] = { key = place.area, name = name or short:match("^~?([^,]+)"), words = words, weak = weak,
+					low = place.low, high = place.high }
+			end
 		end
 	end
-	-- (kept for this level once every name is known)
-	if named then level, ofLevel = now, list end
+	-- (kept once every name is known)
+	if named then everyDungeon = list end
+	return list
+end
+
+-- The dungeons of your level.
+local function OfLevel()
+	local now = U.Clean(U.Safe(UnitLevel, "player")) or 1
+	local list = {}
+	for _, dungeon in ipairs(Dungeons()) do
+		if now >= dungeon.low - LEVELS and now <= dungeon.high + LEVELS then list[#list + 1] = dungeon end
+	end
 	return list
 end
 
@@ -107,6 +119,26 @@ local function Beside(words, weak, found)
 end
 ns.LfgBeside = Beside -- (tests)
 
+-- The words of the text that seek players (those of the client's language and English).
+local function Seeks(words)
+	local found = {}
+	for _, word in ipairs(seeking) do
+		if ns.Has(words, word) then found[#found + 1] = word end
+	end
+	return found
+end
+
+-- Whether the text names the dungeon (its names, or a short name that is also a common word, right beside the seeking words).
+local function Names(words, dungeon, found)
+	for _, word in ipairs(dungeon.words) do
+		if ns.Has(words, word) then return true end
+	end
+	for _, word in ipairs(dungeon.weak) do
+		if Beside(words, word, found) then return true end
+	end
+	return false
+end
+
 local function OnChannel(line)
 	if line.kind ~= "channel" or line.me or line.at - (seen[line.who] or -math.huge) < AGAIN then return end
 	-- (the line's words made only when something is looked for: the public channels are busy)
@@ -121,17 +153,28 @@ local function OnChannel(line)
 	end
 	-- A group sought for a dungeon of your level.
 	if not (lookingFor and Free()) then return end
-	local found = {}
-	for _, word in ipairs(seeking) do
-		if ns.Has(words, word) then found[#found + 1] = word end
-	end
+	local found = Seeks(words)
 	if not found[1] then return end
 	for _, dungeon in ipairs(OfLevel()) do
-		local named = false
-		for _, word in ipairs(dungeon.words) do named = named or ns.Has(words, word) end
-		for _, word in ipairs(dungeon.weak) do named = named or Beside(words, word, found) end
-		if named then return Card(line, L.LFG_TITLE:format(ns.Named(line.who, line.guid), dungeon.name)) end
+		if Names(words, dungeon, found) then return Card(line, L.LFG_TITLE:format(ns.Named(line.who, line.guid), dungeon.name)) end
 	end
+end
+
+-- A group sought in a text, whatever the level: { seeking = true, dungeons = { { key, name, low, high } } } for the dungeons it
+-- names (their short names too), else nil. Given to the other addons (WandererChat.ReadAd); the card above is not changed.
+function ns.ReadAd(text)
+	if not (seeking and ns.On() and type(text) == "string" and not U.IsSecret(text)) then return nil end
+	local words = ns.Words(text)
+	local found = Seeks(words)
+	if not found[1] then return nil end
+	local dungeons = {}
+	for _, dungeon in ipairs(Dungeons()) do
+		if Names(words, dungeon, found) then
+			dungeons[#dungeons + 1] = { key = dungeon.key, name = dungeon.name, low = dungeon.low, high = dungeon.high }
+		end
+	end
+	if not dungeons[1] then return nil end
+	return { seeking = true, dungeons = dungeons }
 end
 
 function ns.InitChannels()

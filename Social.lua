@@ -411,7 +411,7 @@ end
 -- Beside the mouse, above it and to its right (the chat is low on the screen; the screen's edges hold it in).
 -- Under a controller: beside the chosen element (the kit's own point, when it has one).
 local function Place()
-	card:SetScale(Skin.Scale())
+	card:SetScale(Skin.FitScale(card))
 	local x, y
 	if Skin.CursorPoint then x, y = Skin.CursorPoint() else x, y = GetCursorPosition() end
 	local scale = card:GetEffectiveScale()

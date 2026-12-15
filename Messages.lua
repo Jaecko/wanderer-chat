@@ -319,56 +319,78 @@ local function RefreshHeader()
 	info:SetText(InfoLine(Conversation(current), current))
 end
 
--- /who on someone, asked from the menu: the answer fills their information.
-local whoFor, friendsOpen
+-- /who on someone: the answer to whoever asked (the conversation's menu here, another addon through WandererChat.Who).
+-- ns.AskWho(name, done): done(entry) with { level, raceName, className, class, guild, zone } or nil when the
+-- game finds nobody, done(nil, true) when another ask took its place, done(nil, false, true) when it said nothing in
+-- WHO_WAIT seconds. False when the game offers no /who.
+local whoFor, whoDone, friendsOpen
 
-local function AskWho(key)
+local function EndWho(entry, silent)
+	local done = whoDone
+	whoFor, whoDone = nil, nil
+	-- Your own /who afterwards answers in the chat, as the game does.
+	Safe(Friends("SetWhoToUi"), false)
+	-- The game's list may open for the answer: closed again if it was closed.
+	if FriendsFrame and FriendsFrame:IsShown() and not friendsOpen and not InCombatLockdown() then FriendsFrame:Hide() end
+	if done then done(entry, false, silent) end
+end
+
+function ns.AskWho(name, done)
 	local send = Friends("SendWho")
-	if not send then return end
-	local talk = Conversation(key)
-	whoFor = key
+	if not send or type(name) ~= "string" or name == "" or U.IsSecret(name) then return false end
+	if whoDone then
+		local old = whoDone
+		whoDone = nil
+		old(nil, true)
+	end
+	local mine = function(...) if done then done(...) end end
+	whoFor, whoDone = name, mine
 	friendsOpen = FriendsFrame and FriendsFrame:IsShown()
 	Safe(Friends("SetWhoToUi"), true)
-	talk.looking, talk.whoMiss = true, nil
-	Safe(send, ('n-"%s"'):format(Short(talk, key)))
-	RefreshHeader()
+	Safe(send, ('n-"%s"'):format((Ambiguate and Clean(Safe(Ambiguate, name, "short"))) or name))
 	C_Timer.After(WHO_WAIT, function()
-		if whoFor ~= key then return end
-		whoFor = nil
-		Safe(Friends("SetWhoToUi"), false)
-		talk.looking, talk.whoMiss = nil, time()
+		if whoDone == mine then EndWho(nil, true) end
+	end)
+	return true
+end
+
+local function AskWho(key)
+	local talk = Conversation(key)
+	talk.looking, talk.whoMiss = true, nil
+	local asked = ns.AskWho(key, function(entry, dropped)
+		talk.looking = nil
+		if entry then
+			talk.level = entry.level or talk.level
+			talk.raceName = entry.raceName or talk.raceName
+			talk.className = entry.className or talk.className
+			talk.class = entry.class or talk.class
+			talk.guild = entry.guild
+			talk.zone = entry.zone or talk.zone
+			talk.online, talk.seenAt = true, time()
+		elseif not dropped then
+			talk.whoMiss = time()
+		end
 		RefreshHeader()
 	end)
+	if not asked then talk.looking = nil end
+	RefreshHeader()
 end
 
 local function OnWho()
 	if not whoFor then return end
-	local key, talk = whoFor, Conversation(whoFor)
-	local short = Short(talk, key)
-	local found = false
+	local key = whoFor
+	local short = (Ambiguate and Clean(Safe(Ambiguate, key, "short"))) or key
+	local found
 	for index = 1, Clean(Safe(Friends("GetNumWhoResults"))) or 0 do
 		local entry = Safe(Friends("GetWhoInfo"), index)
 		local name = type(entry) == "table" and Clean(entry.fullName)
 		if name and SameName(name, key, short) then
-			talk.level = Clean(entry.level) or talk.level
-			talk.raceName = Clean(entry.raceStr) or talk.raceName
-			talk.className = Clean(entry.classStr) or talk.className
-			talk.class = Clean(entry.filename) or talk.class
-			talk.guild = Clean(entry.fullGuildName)
-			talk.zone = Clean(entry.area) or talk.zone
-			talk.online, talk.seenAt = true, time()
-			found = true
+			found = { level = Clean(entry.level), raceName = Clean(entry.raceStr), className = Clean(entry.classStr),
+				class = Clean(entry.filename), guild = Clean(entry.fullGuildName), zone = Clean(entry.area) }
 			break
 		end
 	end
-	whoFor = nil
-	-- Your own /who afterwards answers in the chat, as the game does.
-	Safe(Friends("SetWhoToUi"), false)
-	talk.looking = nil
-	if not found then talk.whoMiss = time() end
-	-- The game's list may open for the answer: closed again if it was closed.
-	if FriendsFrame and FriendsFrame:IsShown() and not friendsOpen and not InCombatLockdown() then FriendsFrame:Hide() end
-	RefreshHeader()
+	EndWho(found)
 end
 
 -- What can be done with someone: the game's own actions, in the card of a person.
