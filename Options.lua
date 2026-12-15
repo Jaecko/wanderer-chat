@@ -53,14 +53,12 @@ function ns.Options(o)
 	local on = o.IsOn("chat", "enabled")
 	local function Under(widget, parent, isOn) return o.Under(widget, parent or enabled, isOn or on) end
 	local function Also(key) return function() return on() and Settings()[key] and true or false end end
-	-- (an option whose job another addon does: greyed, with its name)
-	local function Yield(widget, job) return o.Yield(widget, job) end
 	local function RefreshGlass() if ns.RefreshGlass then ns.RefreshGlass() end end
 
 	-- The chat: the essentials.
 	o.Header(L.SECTION_THE_CHAT)
 	-- (its display: glass, or the game's own chat as the game draws it)
-	local display = Under(Yield(o.Dropdown("CHAT_DISPLAY", L.CHAT_DISPLAY, L.CHAT_DISPLAY_DESC, "glass",
+	local display = Under(o.Dropdown("CHAT_DISPLAY", L.CHAT_DISPLAY, L.CHAT_DISPLAY_DESC, "glass",
 		{ { "glass", L.CHAT_DISPLAY_GLASS }, { "game", L.CHAT_DISPLAY_GAME } },
 		function() return Settings().look == "game" and "game" or "glass" end,
 		function(value)
@@ -68,7 +66,7 @@ function ns.Options(o)
 			if not settings then return end
 			settings.look = value == "game" and "game" or "glass"
 			RefreshGlass()
-		end), "chatLook"))
+		end))
 	local glassOn = function() return on() and Settings().look ~= "game" end
 	-- (in glass: how long a line stays; the game has no such option)
 	Under(o.Dropdown("CHAT_GLASS_FADE", L.GLASS_FADE, L.GLASS_FADE_DESC, "20",
@@ -124,7 +122,7 @@ function ns.Options(o)
 
 	-- Finer: in the chat itself (folded under "More settings", as every section below).
 	o.Header(L.SECTION_IN_CHAT, { advanced = true })
-	Under(Yield(Check("shortChannels", "SHORT_CHANNELS"), "chatLook"))
+	Under(Check("shortChannels", "SHORT_CHANNELS"))
 	Under(Check("emphasis", "EMPHASIS"))
 	-- (the bubbles over heads in the world: always in the tooltips' look, whatever the chat's look; whether
 	-- they show stays the game's own option)
@@ -175,16 +173,16 @@ function ns.Options(o)
 
 	-- Finer: the chat's comforts, writing and reading.
 	o.Header(L.SECTION_CHAT_COMFORT, { advanced = true })
-	Under(Yield(Check("arrowHistory", "CHAT_ARROWS", ns.RefreshComfort), "chatHistory"))
+	Under(Check("arrowHistory", "CHAT_ARROWS", ns.RefreshComfort))
 	Under(Check("copyButton", "CHAT_COPY_BUTTON", ns.RefreshComfort))
-	Under(Yield(Check("keepLog", "CHAT_KEEP_LOG"), "chatLog"))
+	Under(Check("keepLog", "CHAT_KEEP_LOG"))
 	Under(Check("links", "CHAT_LINKS"))
 
 	-- Finer: the private messages window.
 	o.Header(L.SECTION_MESSAGES, { advanced = true })
-	Under(Yield(Check("messagesPopup", "MESSAGES_POPUP"), "whispers"), messages, messagesOn)
+	Under(Check("messagesPopup", "MESSAGES_POPUP"), messages, messagesOn)
 	Under(Check("messagesSound", "MESSAGES_SOUND"), messages, messagesOn)
-	Under(Yield(Check("messagesHideInChat", "MESSAGES_HIDE_CHAT"), "whispers"), messages, messagesOn)
+	Under(Check("messagesHideInChat", "MESSAGES_HIDE_CHAT"), messages, messagesOn)
 	Under(o.Button(L.MESSAGES_TITLE, L.OPEN, L.MESSAGES_OPEN_DESC, function()
 		o.CloseSettings()
 		ns.ToggleMessages()

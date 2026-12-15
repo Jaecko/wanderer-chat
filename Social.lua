@@ -470,7 +470,7 @@ ns.NameCard = function() return card end -- (tests)
 -- conversation with them in it, its line to answer taken. The game has opened its whisper line already, on the
 -- same click: the window's line takes the keys from it, and the game puts its own line away as it always does.
 function ns.NameClicked(link, button)
-	if button ~= "LeftButton" or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() or not ns.On("messagesWindow") or ns.Yields("whispers") then return end
+	if button ~= "LeftButton" or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() or not ns.On("messagesWindow") then return end
 	if type(link) ~= "string" or U.IsSecret(link) then return end
 	Hide()
 	local bnID = link:match("^BNplayer:[^:]*:(%d+)")

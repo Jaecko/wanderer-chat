@@ -431,7 +431,7 @@ function ns.ClickLink(link, text, button, owner)
 		if button == "RightButton" then
 			if _G.FriendsFrame_ShowDropdown then Safe(_G.FriendsFrame_ShowDropdown, who.full, true, who.lineID, who.chatType, owner) end
 		elseif button == "LeftButton" and not (IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown())
-			and not (ns.On("messagesWindow") and not ns.Yields("whispers")) then
+			and not ns.On("messagesWindow") then
 			ns.Whisper(who.full)
 		end
 		return
@@ -502,15 +502,6 @@ function ns.IsChatType(chatTypes, r, g, b, id)
 	return false
 end
 
--- Another addon doing one of the chat's jobs, asked for every line: the answer kept a few seconds.
-local yieldsKept = {}
-function ns.YieldsNow(job)
-	local kept = yieldsKept[job]
-	if kept and GetTime() - kept.at < 5 then return kept.who end
-	yieldsKept[job] = { at = GetTime(), who = ns.Yields(job) }
-	return yieldsKept[job].who
-end
-
 -- The chat's line being written in now (the game's own, wherever this game keeps it), or nil.
 function ns.ActiveEditBox()
 	local util = ChatFrameUtil
@@ -518,9 +509,6 @@ function ns.ActiveEditBox()
 	if not box and ChatEdit_GetActiveWindow then box = Safe(ChatEdit_GetActiveWindow) end
 	return type(box) == "table" and box or nil
 end
-
--- Another addon doing one of the chat's jobs ("chatHistory", "chatLog", "whispers", "chatLook"): its name, else nil.
-function ns.Yields(job) return W and W.Yields and W.Yields(job) or nil end
 
 function WandererChat_Reply() if ns.ready then ns.Answer(ns.last) end end
 function WandererChat_ToggleMessages() if ns.ready then ns.ToggleMessages() end end

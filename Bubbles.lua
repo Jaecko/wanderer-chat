@@ -70,7 +70,7 @@ local scheduled = false
 
 local function Wanted()
 	local settings = ns.Settings()
-	return ns.On() and settings and settings.worldBubbles and not ns.Yields("chatLook")
+	return ns.On() and settings and settings.worldBubbles
 		and C_ChatBubbles ~= nil and C_ChatBubbles.GetAllChatBubbles ~= nil and true or false
 end
 

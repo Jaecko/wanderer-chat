@@ -82,21 +82,9 @@ end
 local restoring = false -- the lines of before put back: not kept twice
 local logged = {} -- chat frame -> true: watched
 
--- An addon that keeps the chat's lines itself (Prat, Chattynator, ElvUI's history...): it restores them.
--- (asked for every line: the answer kept a few seconds)
-local function OtherHistory()
-	if ns.YieldsNow("chatLog") then return true end
-	local ok, on = pcall(function()
-		local E = _G.ElvUI and _G.ElvUI[1]
-		return E and E.private and E.private.chat and E.private.chat.enable and E.db and E.db.chat
-			and E.db.chat.chatHistory and true or false
-	end)
-	return ok and on or false
-end
-
 local function LogOn()
 	local settings = Settings()
-	return settings and settings.keepLog and not OtherHistory() and true or false
+	return settings and settings.keepLog and true or false
 end
 
 -- Each window's key in the log: its tab's name ("General", "Guild"), a second tab of the same name told apart
@@ -415,10 +403,9 @@ local function Button(frame)
 	return button
 end
 
--- (another addon bringing your messages back with the arrows, Prat or Chattynator: its own way, not two)
 local function ArrowsOn()
 	local settings = Settings()
-	return settings and settings.arrowHistory and not ns.Yields("chatHistory") and true or false
+	return settings and settings.arrowHistory and true or false
 end
 
 -- Up: one message further back; Down: one closer, then your text again.

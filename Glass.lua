@@ -1128,7 +1128,7 @@ end
 local pending = {} -- { full, name, guid, text }, the newest last
 
 local function WhispersInChat()
-	return not (ns.On("messagesWindow") and ns.On("messagesHideInChat") and not ns.Yields("whispers"))
+	return not (ns.On("messagesWindow") and ns.On("messagesHideInChat"))
 end
 
 local function DrawPin()
@@ -1200,7 +1200,7 @@ local function Deactivate()
 end
 
 local function Wanted()
-	return ns.On() and (ns.Settings() or {}).look == "glass" and not ns.Yields("chatLook") and ChatFrame1 ~= nil
+	return ns.On() and (ns.Settings() or {}).look == "glass" and ChatFrame1 ~= nil
 		and GeneralDockManager ~= nil
 end
 
@@ -1327,11 +1327,8 @@ end
 
 -- "2. Trade - City" -> "2. Trade" (the number kept: the game reads it), only when it stays longer than every
 -- channel the window listens to (the game finds the channel by a shorter name).
--- (asked for every line of every window: the answer kept a few seconds)
-local function OtherLook() return ns.YieldsNow("chatLook") ~= nil end
-
 local function ShortChannel(frame, _, text, author, language, channel, ...)
-	if type(channel) ~= "string" or U.IsSecret(channel) or not ns.On("shortChannels") or OtherLook() then
+	if type(channel) ~= "string" or U.IsSecret(channel) or not ns.On("shortChannels") then
 		return false
 	end
 	local number, name = channel:match("^(%d+%. )(.-)%s+%-%s+.+$")

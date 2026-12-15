@@ -1257,7 +1257,7 @@ end
 
 -- The chat no longer shows them (unless another addon, WIM or Chattynator, handles the whispers: never hidden twice).
 local function HiddenInChat()
-	return ns.On("messagesHideInChat") and not ns.Yields("whispers")
+	return ns.On("messagesHideInChat")
 end
 
 -- A message the game veils as "may be inappropriate" comes as a notice with a link to show it: with the chat's
@@ -1426,7 +1426,7 @@ local function OnMessage(event, text, name, guid, bnID, lineID)
 	end
 	if not me and not entry.fight and InCombatLockdown() then heldForFight = true end
 	-- Opened by a message from someone, never over a fight or a scene, never taking the keyboard.
-	if not me and not InCombatLockdown() and not W.InScene() and ns.On("messagesPopup") and not ns.Yields("whispers") then
+	if not me and not InCombatLockdown() and not W.InScene() and ns.On("messagesPopup") then
 		if not (window and window:IsShown()) then
 			-- Opened by the message itself: its own sound rings, not the window's.
 			if not window then CreateWindow() end
@@ -1785,7 +1785,7 @@ function ns.InitMessages()
 			-- Messages came during the fight: the window opens now, on the newest.
 			local held = heldForFight
 			heldForFight = false
-			if held and Enabled() and ns.On("messagesPopup") and not ns.Yields("whispers") and ns.UnreadMessages() > 0 and not (window and window:IsShown()) then
+			if held and Enabled() and ns.On("messagesPopup") and ns.UnreadMessages() > 0 and not (window and window:IsShown()) then
 				if not window then CreateWindow() end
 				window.quiet = true
 				-- The most recent conversation with something unread.
