@@ -47,6 +47,8 @@ local MONEY = { "$", "\226\130\172", "\194\163", "USD", "EUR" } -- ($, euro, pou
 
 local hidden = {} -- { at, sender, guid, channel, text, why }, the oldest first
 local count = 0 -- kept out since the last notice
+local unseen = 0 -- kept out since the list was last opened (the notice says this total)
+local noticed = {} -- the chat windows holding the notice line now
 local lastNotice = -math.huge
 local noticeSoon = false
 local frames = {} -- the chat windows that would have shown them since the last notice
@@ -117,24 +119,43 @@ local function Decide(text, sender, guid)
 	return false
 end
 
--- How many were kept out, in one quiet line where they would have been (once in five minutes at most).
+-- The screen's colors (the chat is drawn on the dark world, never on a window's ground).
+local function Screen() return rawget(Skin, "SCREEN_COLORS") or Skin.COLORS end
+
+-- Whether a chat line is the notice (by its own link only: a line is never compared with anything else).
+function ns.QuietLine(text)
+	return type(text) == "string" and not U.IsSecret(text) and text:find(LINK, 1, true) ~= nil
+end
+
+-- The notice lines of a window taken out (what the game asks is the line unpacked, its words first).
+local function TakeOut(frame)
+	if not frame.RemoveMessagesByPredicate then return end
+	Safe(frame.RemoveMessagesByPredicate, frame, function(each)
+		return ns.QuietLine(each)
+	end)
+end
+
+-- How many were kept out, in one quiet line where they would have been (once in five minutes at most). One line
+-- at a time in a window: the new one takes the old one's place and says the total since the list was opened.
 local function Notice()
 	noticeSoon = false
 	if count == 0 then return end
 	lastNotice = GetTime()
-	local muted = Skin.COLORS.muted
-	local words = L.QUIET_NOTICE:format(U.Plural(count, L.QUIET_ONE, L.QUIET_MANY)) .. " "
-		.. Skin.Colorize("|H" .. LINK .. "|h[" .. L.QUIET_SHOW_THEM .. "]|h", "label")
+	local muted, label = Screen().muted, Screen().label
+	local words = L.QUIET_NOTICE:format(U.Plural(unseen, L.QUIET_ONE, L.QUIET_MANY)) .. " "
+		.. U.Colorize("|H" .. LINK .. "|h[" .. L.QUIET_SHOW_THEM .. "]|h", label[1], label[2], label[3])
 	count = 0
-	local told = false
-	for frame in pairs(frames) do
+	local targets = {}
+	for frame in pairs(frames) do targets[frame] = true end
+	if next(targets) == nil and DEFAULT_CHAT_FRAME then targets[DEFAULT_CHAT_FRAME] = true end
+	for frame in pairs(targets) do
 		if frame.AddMessage then
+			if noticed[frame] then TakeOut(frame) end
 			frame:AddMessage(words, muted[1], muted[2], muted[3])
-			told = true
+			noticed[frame] = true
 		end
 	end
 	wipe(frames)
-	if not told and DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(words, muted[1], muted[2], muted[3]) end
 end
 
 local function NoticeSoon()
@@ -146,7 +167,7 @@ end
 local function Keep(entry)
 	hidden[#hidden + 1] = entry
 	while #hidden > KEPT do table.remove(hidden, 1) end
-	count = count + 1
+	count, unseen = count + 1, unseen + 1
 	if ns.RedrawHidden then ns.RedrawHidden() end
 end
 
@@ -315,6 +336,7 @@ local function Make()
 	window.switch:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", m, m + 3)
 	window.clear = Skin.SmallButton(window, L.QUIET_CLEAR, function()
 		wipe(hidden)
+		unseen = 0
 		ns.RedrawHidden()
 	end, L.QUIET_CLEAR_DESC)
 	window.clear:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -m, m)
@@ -337,6 +359,7 @@ function ns.ShowHidden()
 	window:SetScale(Skin.FitScale(window))
 	window:Show()
 	Skin.Get(window):Layout()
+	unseen = 0
 	ns.RedrawHidden()
 end
 ns.HiddenLines = function() return hidden end -- (tests)

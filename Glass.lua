@@ -716,6 +716,7 @@ end
 
 local function Undress(frame)
 	local name = frame:GetName() or ""
+	if ns.GlassUntrim then ns.GlassUntrim(frame) end
 	local was = dressed[frame] or {}
 	for _, key in ipairs(Art()) do Untuck(_G[name .. key]) end
 	Untuck(frame.buttonFrame or _G[name .. "ButtonFrame"])
@@ -796,12 +797,12 @@ local function Decor(line)
 	local d = decor[line]
 	if d then return d end
 	d = { alpha = -1 }
-	d.solid = under:CreateTexture(nil, "BACKGROUND")
+	d.solid = under.veils:CreateTexture(nil, "BACKGROUND")
 	d.solid:SetColorTexture(INK[1], INK[2], INK[3], VEIL)
-	d.fade = under:CreateTexture(nil, "BACKGROUND")
+	d.fade = under.veils:CreateTexture(nil, "BACKGROUND")
 	Skin.FadingRule(d.fade, VEIL, false, INK)
-	d.tint = under:CreateTexture(nil, "BORDER")
-	d.edge = under:CreateTexture(nil, "ARTWORK")
+	d.tint = under.veils:CreateTexture(nil, "BORDER")
+	d.edge = under.veils:CreateTexture(nil, "ARTWORK")
 	d.edge:SetWidth(EDGE)
 	for _, part in ipairs({ d.solid, d.fade, d.tint, d.edge }) do part:Hide() end
 	decor[line] = d
@@ -894,6 +895,57 @@ local function TabWords()
 	end
 end
 
+-- The message at the top, longer than the room left: the game cuts it wherever the window ends, through the letters.
+-- How much to take off the top so that the cut falls between two rows (0: no message is cut). lineTop and lineBottom:
+-- the message's; rows: how many it has.
+local function TopCut(top, lineTop, lineBottom, rows, spacing)
+	if lineTop <= top + 1 or lineBottom >= top then return 0 end
+	local row = (lineTop - lineBottom + spacing) / math.max(1, rows)
+	if row <= 0 then return 0 end
+	local whole = math.floor((top - lineBottom + spacing) / row + 0.05)
+	return math.max(0, top - (whole > 0 and lineBottom + whole * row - spacing or lineBottom))
+end
+ns.GlassTopCut = TopCut -- (tests)
+
+-- The window's words and their veils end there: the game's box that clips the words is moved by its top only, the window
+-- keeps its size and its place.
+local trimmed = {} -- frame -> what is taken off its top now
+local function TrimTop(frame, cut)
+	cut = math.floor(cut + 0.5)
+	if trimmed[frame] == cut then return end
+	local box = frame.FontStringContainer
+	if type(box) == "table" and box.SetPoint and (cut > 0 or trimmed[frame]) then
+		box:ClearAllPoints()
+		box:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -cut)
+		box:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+	end
+	trimmed[frame] = cut
+end
+
+function ns.GlassUntrim(frame)
+	local box = frame.FontStringContainer
+	if (trimmed[frame] or 0) > 0 and type(box) == "table" and box.SetAllPoints then
+		box:ClearAllPoints()
+		box:SetAllPoints(frame)
+	end
+	trimmed[frame] = nil
+end
+
+-- Where the window cuts its top message now; nil: its measures are hidden (a fight), what was set stays.
+local function ReadTopCut(frame, top, spacing)
+	if not top then return nil end
+	local cut = 0
+	for _, line in ipairs(Lines(frame)) do
+		if line:IsShown() then
+			local lineTop, lineBottom = Clean(Safe(line.GetTop, line)), Clean(Safe(line.GetBottom, line))
+			if lineTop and lineBottom then
+				cut = math.max(cut, TopCut(top, lineTop, lineBottom, Clean(Safe(line.GetNumLines, line)) or 1, spacing))
+			end
+		end
+	end
+	return cut
+end
+
 -- Each frame: every line's veil and mark at the line's own opacity (the game fades each line), the veil away
 -- under the mouse (the ground then).
 local function DrawLines()
@@ -916,6 +968,14 @@ local function DrawLines()
 	-- (the interface's own opacity taken out: the veils stand under it already)
 	local whole = Clean(Safe(UIParent.GetEffectiveAlpha, UIParent)) or 1
 	if whole <= 0 then whole = 1 end
+	local cut = ReadTopCut(frame, top, spacing)
+	if cut then TrimTop(frame, cut) end
+	if under.veils.frame ~= frame or under.veils.cut ~= trimmed[frame] or under.veils.spacing ~= spacing then
+		under.veils.frame, under.veils.cut, under.veils.spacing = frame, trimmed[frame], spacing
+		under.veils:ClearAllPoints()
+		under.veils:SetPoint("TOPLEFT", frame, "TOPLEFT", -MARGIN, spacing / 2 - (trimmed[frame] or 0))
+		under.veils:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", MARGIN, -spacing / 2 - 1)
+	end
 	wipe(visited)
 	for _, line in ipairs(Lines(frame)) do
 		local d = Decor(line)
@@ -926,10 +986,10 @@ local function DrawLines()
 		local lineFrame = Safe(line.GetParent, line)
 		local above = type(lineFrame) == "table" and Clean(Safe(lineFrame.GetEffectiveAlpha, lineFrame)) or whole
 		local alpha = line:IsShown() and math.min(1, own * (above or whole) / whole) or 0
-		-- (a line out of the window's visible part, scrolled away or clipped: no veil where no words are seen)
+		-- (a line wholly out of the window's visible part: no veil; one partly seen keeps its own, cut with its words)
 		if alpha > 0 and top and bottom then
 			local lineTop, lineBottom = Clean(Safe(line.GetTop, line)), Clean(Safe(line.GetBottom, line))
-			if lineTop and lineBottom and (lineBottom < bottom - 1 or lineTop > top + 1) then alpha = 0 end
+			if lineTop and lineBottom and (lineTop <= bottom + 1 or lineBottom >= top - (trimmed[frame] or 0) - 1) then alpha = 0 end
 		end
 		local text = alpha > 0 and line:GetText()
 		if not text or (not U.IsSecret(text) and text == "") then alpha = 0 end
@@ -1283,6 +1343,9 @@ local function Build()
 	under.ground = under:CreateTexture(nil, "BACKGROUND", nil, -8)
 	under.ground:SetAllPoints()
 	under.ground:SetColorTexture(INK[1], INK[2], INK[3], GROUND)
+	-- (the veils, cut where the window cuts its lines: TrimTop)
+	under.veils = CreateFrame("Frame", nil, under)
+	if under.veils.SetClipsChildren then under.veils:SetClipsChildren(true) end
 	-- Over them: the scroll bar, the way back, the whisper waiting.
 	over = CreateFrame("Frame", nil, UIParent)
 	over:SetAllPoints(ChatFrame1)

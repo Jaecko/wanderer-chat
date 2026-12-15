@@ -24,6 +24,12 @@ local U = W and W.Util
 local Skin = W and W.Skin
 
 local KEPT = 32 -- sent messages kept, as many as the game remembers
+-- The screen's own colors (the chat sits on the dark world, in either look of the windows).
+local function ScreenColors() return rawget(Skin, "SCREEN_COLORS") or Skin.COLORS end
+local function ScreenColorize(text, role)
+	local c = ScreenColors()[role] or ScreenColors().text
+	return U.Colorize(text, c[1], c[2], c[3])
+end
 local BUTTON_SIZE = 18
 local SEARCH_ICON = "Interface\\Common\\UI-Searchbox-Icon" -- (the game's own magnifier)
 local CHECK_EVERY = 0.1
@@ -144,6 +150,8 @@ ns.IsWhisperLine = IsWhisper -- (tests)
 
 local function Keep(_, index, text, r, g, b, id)
 	if restoring or not LogOn() or type(text) ~= "string" or U.IsSecret(text) or text == "" then return end
+	-- (the quiet line, with its count and its link, means nothing after a reload)
+	if ns.QuietLine and ns.QuietLine(text) then return end
 	if IsWhisper(text, r, g, b, id) then return end
 	-- The Wanderer tab (diagnostic mode) is never kept.
 	if ns.IsDebugTab(index) then return end
@@ -179,11 +187,12 @@ local function PutBack(log)
 			-- (private messages kept by an older version: shown no more, let go)
 			for at = #lines, 1, -1 do
 				local line = lines[at]
-				if type(line) ~= "table" or type(line[1]) ~= "string" or IsWhisper(line[1], line[2], line[3], line[4]) then
+				if type(line) ~= "table" or type(line[1]) ~= "string" or IsWhisper(line[1], line[2], line[3], line[4])
+					or (ns.QuietLine and ns.QuietLine(line[1])) then
 					table.remove(lines, at)
 				end
 			end
-			if lines[1] then U.Safe(frame.AddMessage, frame, Skin.Colorize(L.CHAT_LOG_BEFORE, "muted")) end
+			if lines[1] then U.Safe(frame.AddMessage, frame, ScreenColorize(L.CHAT_LOG_BEFORE, "muted")) end
 			for _, line in ipairs(lines) do
 				local r, g, b = tonumber(line[2]) or 1, tonumber(line[3]) or 1, tonumber(line[4]) or 1
 				U.Safe(frame.AddMessage, frame, line[1], r * LOG_DIM, g * LOG_DIM, b * LOG_DIM)
@@ -241,7 +250,7 @@ local function Linkify(text)
 	return (text:gsub("%S+", function(word)
 		if not (word:match("^https?://%S") or word:match("^www%.[%w%-]+%.%a")) then return nil end
 		local address, tail = word:match("^(.-)([%.,;:!%?%)]*)$")
-		return Skin.Colorize("|H" .. LINK .. address .. "|h[" .. address .. "]|h", "blue") .. tail
+		return ScreenColorize("|H" .. LINK .. address .. "|h[" .. address .. "]|h", "blue") .. tail
 	end))
 end
 ns.Linkify = Linkify -- (tests)
@@ -376,7 +385,7 @@ local function Button(frame)
 	icon:SetPoint("CENTER")
 	button:HookScript("OnEnter", function() Skin.GlyphOn(icon, "grid") end)
 	button:HookScript("OnLeave", function()
-		local c = Skin.COLORS.label
+		local c = ScreenColors().label
 		icon:SetVertexColor(c[1], c[2], c[3])
 	end)
 	button:SetScript("OnClick", function() W.CopyChat(frame) end)
@@ -390,7 +399,7 @@ local function Button(frame)
 	search.icon:SetPoint("CENTER")
 	search.icon:SetTexture(SEARCH_ICON)
 	local function Tint(role)
-		local c = Skin.COLORS[role]
+		local c = ScreenColors()[role]
 		search.icon:SetVertexColor(c[1], c[2], c[3])
 	end
 	Tint("label")
