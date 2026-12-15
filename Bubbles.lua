@@ -2,7 +2,8 @@ local _, ns = ...
 
 -- The speech bubbles the game draws over heads in the world (say, yell, what an NPC says, your group), dressed as
 -- Wanderer's tooltips (the kit's own tooltip skin, whatever the chat's look or the colors chosen in it), the words
--- in the tooltips' font at the size of the chat's lines, in a neutral light. The game's own bubble option stays the
+-- in the tooltips' font at the size of the chat's lines, in the color the chat gives that kind of line (say white,
+-- yell red, your group blue..., your own colors when you changed them in the game). The game's own bubble option stays the
 -- player's: no bubble is made here, only the ones the game shows are dressed.
 -- Safe by construction: the game forbids touching bubbles in an instance (C_ChatBubbles hands none out there, and
 -- nothing is tried): they stay the game's own, silently. Looked for only after a chat line that makes a bubble (the
@@ -14,13 +15,55 @@ local U = W and W.Util
 local Skin = W and W.Skin
 local Clean = U and U.Clean
 
-local WORDS = { 0.95, 0.93, 0.88 } -- the words, in the tooltips' light
+local WORDS = { 0.95, 0.93, 0.88 } -- the words of a bubble whose line is not known, in the tooltips' light
+local HEARD_FOR, HEARD_MOST = 15, 20 -- the lines heard, kept a moment to know each bubble's kind (seconds, lines)
 local INSET = 6 -- the tooltip's edge inside the game's bubble (whose own room around the words is wider)
 
 -- The events that make a bubble: said near you (the world), a creature, your group (when the game shows them).
 local EVENTS = { CHAT_MSG_SAY = true, CHAT_MSG_YELL = true, CHAT_MSG_MONSTER_SAY = true, CHAT_MSG_MONSTER_YELL = true,
 	CHAT_MSG_MONSTER_PARTY = true, CHAT_MSG_PARTY = true, CHAT_MSG_PARTY_LEADER = true, CHAT_MSG_RAID = true,
 	CHAT_MSG_RAID_LEADER = true }
+
+-- The lines just heard: { key (the words, plain; nil when the game hides them), kind (SAY, YELL...), at, taken }.
+local heard = {}
+
+-- (a bubble writes the line as it reads: no color code, no link, one space between words)
+local function Key(text)
+	text = Clean(text)
+	if type(text) ~= "string" then return nil end
+	return strtrim((U.PlainText(text):gsub("%s+", " ")))
+end
+
+local function Hear(event, text)
+	local now = GetTime()
+	while heard[1] and (#heard >= HEARD_MOST or now - heard[1].at > HEARD_FOR) do table.remove(heard, 1) end
+	heard[#heard + 1] = { key = Key(text), kind = event:gsub("^CHAT_MSG_", ""), at = now }
+end
+
+-- The line a bubble holds: the same words, the latest first; else the only line heard no bubble has taken yet.
+local function LineOf(text)
+	local key, now = Key(text), GetTime()
+	local alone, many
+	for at = #heard, 1, -1 do
+		local line = heard[at]
+		if now - line.at <= HEARD_FOR then
+			if key and line.key == key then return line end
+			if not line.taken and (not key or not line.key) then
+				many = alone ~= nil
+				alone = alone or line
+			end
+		end
+	end
+	return not many and alone or nil
+end
+
+-- The chat's color of a kind of line (yours, when you changed it).
+local function ColorOf(kind)
+	local info = type(_G.ChatTypeInfo) == "table" and _G.ChatTypeInfo[kind]
+	local r, g, b = info and Clean(info.r), info and Clean(info.g), info and Clean(info.b)
+	if type(r) == "number" and type(g) == "number" and type(b) == "number" then return r, g, b end
+	return WORDS[1], WORDS[2], WORDS[3]
+end
 
 local dressed = setmetatable({}, { __mode = "k" }) -- holder -> what it was, and what is drawn on it
 local scheduled = false
@@ -97,8 +140,14 @@ end
 -- The words, looked at again when the bubble holds other words (the game may have set its art and colors for them).
 local function Fill(holder, state)
 	local string = holder.String
-	local text = Clean(string:GetText())
-	if state.text == text and state.filled then return end
+	local raw = string:GetText()
+	local text = Clean(raw)
+	-- (the same words said again, yelled this time: its color again)
+	local line = LineOf(raw)
+	if state.text == text and state.filled and (not line or line == state.line) then return end
+	if state.text ~= text then state.line = nil elseif not state.filled then state.line = state.again end
+	state.again = nil
+	if line then line.taken, state.line = true, line end
 	state.text, state.filled = text, true
 	for _, each in ipairs(state.pieces) do each[1]:SetAlpha(0) end
 	if holder.Tail then holder.Tail:SetAlpha(0) end
@@ -114,7 +163,8 @@ local function Fill(holder, state)
 	elseif font and string.SetFontObject then
 		string:SetFontObject(font)
 	end
-	string:SetTextColor(WORDS[1], WORDS[2], WORDS[3], 1)
+	local r, g, b = ColorOf(state.line and state.line.kind)
+	string:SetTextColor(r, g, b, 1)
 end
 
 local function Dress(holder)
@@ -142,7 +192,7 @@ local function Undress(holder, state)
 		string:SetFont(state.font, state.size or 12, state.flags or "")
 	end
 	string:SetTextColor(state.r or 1, state.g or 1, state.b or 1, state.a or 1)
-	state.on, state.filled, state.text = false, false, nil
+	state.on, state.filled, state.text, state.line = false, false, nil, nil
 end
 
 -- A look at the bubbles standing now ---------------------------------------------------------------------------------
@@ -176,7 +226,8 @@ end
 function ns.RefreshBubbles()
 	if Wanted() and not Forbidden() then
 		-- (the size of words or the tooltips' look may have changed: each bubble looked at again)
-		for _, state in pairs(dressed) do state.filled = false end
+		-- (its kind stays known: the line it holds may have left the list since)
+		for _, state in pairs(dressed) do state.filled, state.again = false, state.line end
 		ns.ScanBubbles()
 	else
 		UndressAll()
@@ -197,13 +248,15 @@ function ns.InitBubbles()
 	local events = CreateFrame("Frame")
 	for event in pairs(EVENTS) do pcall(events.RegisterEvent, events, event) end
 	events:RegisterEvent("PLAYER_ENTERING_WORLD")
-	events:SetScript("OnEvent", function(_, event)
+	events:SetScript("OnEvent", function(_, event, text)
 		if event == "PLAYER_ENTERING_WORLD" then
 			-- (a new place; in an instance, the game's own bubbles)
 			if not Wanted() or Forbidden() then UndressAll() end
 			return
 		end
-		if not Wanted() or scheduled then return end
+		if not Wanted() then return end
+		Hear(event, text)
+		if scheduled then return end
 		-- (the bubble is made after the line: the next frame, then once more when the game has laid it out)
 		scheduled = true
 		C_Timer.After(0, ns.ScanBubbles)
