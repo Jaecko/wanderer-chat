@@ -122,6 +122,12 @@ function ns.Options(o)
 		o.CloseSettings()
 		ns.OpenSearch()
 	end))
+	-- (a controller's way into the chat: a line chosen, answered, its links read)
+	local pick = Under(o.Button(L.LINES_TITLE, L.OPEN, L.LINES_DESC, function()
+		o.CloseSettings()
+		ns.OpenLines()
+	end))
+	if type(pick) == "table" then pick.hidden = function() return not (U.UsingPad and U.UsingPad()) end end
 	Under(Check("lookingFor", "LOOKING_FOR"))
 	Under(o.Button(L.WORDS, L.WORDS_BUTTON, L.WORDS_DESC, WordsAsk("words", L.WORDS_PROMPT)))
 
@@ -165,15 +171,12 @@ function ns.Options(o)
 	if type(gameOptions) == "table" then gameOptions.hidden = UsingPad end
 
 	-- Finer: where the alerts stand.
-	-- (placing is the mouse's: not offered with a controller, nor its section, whenever it is taken up)
 	if W.PlaceMode then
-		local presence = o.Header(L.SECTION_PRESENCE, { advanced = true })
-		if type(presence) == "table" then presence.hidden = UsingPad end
-		local place = Under(o.Button(L.PLACE, L.PLACE_BUTTON, L.PLACE_DESC, function()
+		o.Header(L.SECTION_PRESENCE, { advanced = true })
+		Under(o.Button(L.PLACE, L.PLACE_BUTTON, L.PLACE_DESC, function()
 			o.CloseSettings()
 			W.PlaceMode()
 		end))
-		if type(place) == "table" then place.hidden = UsingPad end
 	end
 
 	-- Finer: the chat's comforts, writing and reading.

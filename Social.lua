@@ -433,6 +433,17 @@ local function Open(who)
 	if card.Raise then card:Raise() end
 end
 
+-- The same asked for (Lines.lua, a controller): it comes as chosen, and stays until it is left.
+function ns.OpenNameCard(who)
+	if ns.FreshenGuild then ns.FreshenGuild() end
+	Card()
+	Fill(who)
+	Place()
+	card.away, card.quiet = 0, nil
+	card:Show()
+	if card.Raise then card:Raise() end
+end
+
 -- A player link: { full, name, lineID, chatType, guid } ("player:Name-Realm:lineID:CHATTYPE:target"), else nil.
 function ns.ParsePlayerLink(link)
 	if type(link) ~= "string" or U.IsSecret(link) then return nil end

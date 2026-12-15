@@ -416,6 +416,16 @@ local function PersonActions(actions, key, talk)
 	end
 end
 
+-- The same for someone of a chat line (Lines.lua): their card of what is known first, no /who sent.
+function ns.PersonRows(who)
+	local actions = {}
+	PersonActions(actions, who.full, { name = who.name })
+	if actions[1] and ns.OpenNameCard then
+		actions[1] = { text = L.MESSAGES_WHO, glyph = "chevron", onClick = function() ns.OpenNameCard(who) end }
+	end
+	return actions
+end
+
 -- Window -----------------------------------------------------------------------------------
 
 local function NameOf(talk, key)
@@ -510,6 +520,11 @@ local function Bubble()
 		ns.ClickLink(link, text, button)
 	end)
 	bubble:EnableMouse(true)
+	-- (a controller: a press gives the message's links, read, tried on or said again; Lines.lua)
+	bubble.padClick = function(self)
+		if self.entry and ns.LineCard then ns.LineCard(self, self.entry.text) end
+		return true
+	end
 	bubble.padTip = true -- (a controller reaches it too: its hour, and the stick scrolls the thread from there)
 	bubble:SetScript("OnEnter", function(self)
 		if not self.entry then return end

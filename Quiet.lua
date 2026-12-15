@@ -342,6 +342,15 @@ local function Make()
 	window.clear:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -m, m)
 	window.copy = Skin.SmallButton(window, L.QUIET_COPY, Copy, L.QUIET_COPY_DESC)
 	window.copy:SetPoint("RIGHT", window.clear, "LEFT", -6, 0)
+	-- (a controller: a line chosen, its person and its links)
+	if ns.LinesButton then
+		window.lines = ns.LinesButton(window, function()
+			local all = {}
+			for index, entry in ipairs(hidden) do all[index] = Line(entry) end
+			return all
+		end)
+		window.lines:SetPoint("RIGHT", window.copy, "LEFT", -6, 0)
+	end
 end
 
 function ns.RedrawHidden()

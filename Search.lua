@@ -175,6 +175,10 @@ local function Make()
 	-- At its foot: the same lines in the copy window.
 	window.copy = Skin.SmallButton(window, L.QUIET_COPY, function() W.CopyChat(source) end, L.CHAT_COPY_BUTTON_TIP)
 	window.copy:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -m, m)
+	if ns.LinesButton then
+		window.lines = ns.LinesButton(window, function() return source end)
+		window.lines:SetPoint("RIGHT", window.copy, "LEFT", -6, 0)
+	end
 end
 
 -- The search over a chat window's lines (frame: that window, else the tab in view).

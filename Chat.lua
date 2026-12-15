@@ -358,6 +358,7 @@ end
 function ns.Whisper(name)
 	if not name then return end
 	if ns.On("messagesWindow") then return ns.ToggleMessages(name, true) end
+	if U.UsingPad and U.UsingPad() and ns.PadWrite then return ns.PadWrite("/w " .. name .. " ") end
 	if ChatFrame_SendTell then ChatFrame_SendTell(name) end
 end
 
@@ -374,6 +375,8 @@ ns.SLASH = { GUILD = "/g ", OFFICER = "/o ", PARTY = "/p ", PARTY_LEADER = "/p "
 -- Words written in the chat's line (a click on a greeting, a reply): sent only by your own Enter, never by a stray
 -- click.
 function ns.OpenChatLine(text)
+	-- (a controller has no keyboard for the game's line: the words asked for, then sent; Lines.lua)
+	if U.UsingPad and U.UsingPad() and ns.PadWrite and ns.PadWrite(text) then return end
 	local open = ChatFrame_OpenChat or (ChatFrameUtil and ChatFrameUtil.OpenChat)
 	if open and text and text ~= "" then open(text, SELECTED_DOCK_FRAME or DEFAULT_CHAT_FRAME) end
 end
@@ -630,6 +633,7 @@ local function Start()
 		ReadAd = function(text) return ns.ReadAd(text) end,
 		Who = function(name, done) return ns.On() and ns.AskWho(name, done) or false end,
 		Active = function() return ns.On() end,
+		OpenLines = function() if ns.On() then ns.OpenLines() end end, -- (Wanderer's card, with a controller)
 		Heard = function(fn)
 			if type(fn) == "function" then ns.Heard.On(function(line) if line.kind == "channel" or line.kind == "whisper" then fn(line) end end) end
 		end,
