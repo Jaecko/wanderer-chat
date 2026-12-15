@@ -529,6 +529,18 @@ local function Paint(tab, hovered)
 	if state.line then state.line:SetShown(selected) end
 end
 
+-- The plate and the gold line as wide as the words themselves (a count added, a window renamed: again).
+local function FitTab(state)
+	if not state.plate then return end
+	local wide = math.ceil(U.Measure(state.text, "GetStringWidth", 40))
+	local most = Clean(Safe(state.text.GetWidth, state.text))
+	if type(most) == "number" and most > 0 then wide = math.min(wide, math.ceil(most)) end
+	if state.wide == wide then return end
+	state.wide = wide
+	state.line:SetWidth(wide)
+	state.plate:SetWidth(wide + 12)
+end
+
 local function StyleTab(tab)
 	if type(tab) ~= "table" or styled[tab] then return end
 	for _, key in ipairs(TAB_ART) do Tuck(tab[key]) end
@@ -543,14 +555,14 @@ local function StyleTab(tab)
 			local line = tab:CreateTexture(nil, "OVERLAY")
 			line:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.9)
 			line:SetHeight(EDGE)
-			line:SetPoint("TOPLEFT", state.text, "BOTTOMLEFT", 0, -3)
-			line:SetPoint("TOPRIGHT", state.text, "BOTTOMRIGHT", 0, -3)
+			-- (as wide as the words, FitTab: the game's text is as wide as its whole tab, the last one runs past the chat)
+			line:SetPoint("TOP", state.text, "BOTTOM", 0, -3)
 			line:Hide()
 			state.line = line
 			state.plate = tab:CreateTexture(nil, "BACKGROUND")
 			state.plate:SetColorTexture(INK[1], INK[2], INK[3], 1)
-			state.plate:SetPoint("TOPLEFT", state.text, "TOPLEFT", -6, 3)
-			state.plate:SetPoint("BOTTOMRIGHT", state.text, "BOTTOMRIGHT", 6, -4)
+			state.plate:SetPoint("TOP", state.text, "TOP", 0, 3)
+			state.plate:SetPoint("BOTTOM", state.text, "BOTTOM", 0, -4)
 			state.plate:SetAlpha(0)
 		end
 		tab:HookScript("OnEnter", function(self) Paint(self, true) end)
@@ -563,6 +575,7 @@ local function StyleTab(tab)
 		state.shadow = { x, y, state.text:GetShadowColor() }
 	end
 	styled[tab] = true
+	FitTab(state)
 	Paint(tab)
 end
 
@@ -877,6 +890,7 @@ local TAB_FULL_AT = 0.2 -- the game's own dimmest tab: already read at full
 local TAB_PLATE = 0.4 -- darker under the words: 7:1 or better on any ground, measured, snow included
 local function TabWords()
 	for tab, state in pairs(tabs) do
+		if state.text and styled[tab] then FitTab(state) end
 		if state.text and styled[tab] and state.text.SetIgnoreParentAlpha and tab.GetEffectiveAlpha then
 			local seen = Clean(Safe(tab.GetEffectiveAlpha, tab))
 			local alpha = math.min(1, (type(seen) == "number" and seen or 0) / TAB_FULL_AT)
