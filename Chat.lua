@@ -662,7 +662,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- (built on Wanderer's API 17, its ChangeEverywhere: an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 17 then return W.Print(L.NEEDS_WANDERER) end
+	if (W.API or 1) < 31 then return W.Print(L.NEEDS_WANDERER) end
 	ns.Heard, ns.GuildRead = U.Signal(), U.Signal()
 	ONLINE = U.FormatPattern(ERR_FRIEND_ONLINE_SS or "|Hplayer:%s|h[%s]|h has come online.")
 	W.RegisterExtension({

@@ -282,75 +282,78 @@ local function Copy()
 end
 
 local function Make()
-	window = Skin.CreateWindow("WandererChatHidden", "MEDIUM")
-	Skin.Sounds(window, Skin.SOUNDS.open, Skin.SOUNDS.close)
-	window:SetSize(WIDTH, HEIGHT)
-	Skin.Dress(window, { "CENTER", UIParent, "CENTER", 0, 80 }, "chatHidden")
-	local _, title, m = Skin.Header(window, "Wanderer", L.QUIET_TITLE, { settings = "ext:chat" })
-	title:SetPoint("RIGHT", window, "RIGHT", -(m + 60), 0)
-	window.count = Skin.Chip(window)
-	window.count:SetPoint("LEFT", title, "RIGHT", 8, 0)
-	window.summary = Skin.Text(window, "GameTooltipTextSmall", "muted")
-	if rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows() then
-		-- (the game look: the name in the game's bar, these words in its place, left of the count; the window as much
-		-- less tall as they come higher, the kicker and title 29 under the margin)
-		window.summary:SetPoint("TOPLEFT", window, "TOPLEFT", m, -GAME_TOP)
-		window.summary:SetPoint("RIGHT", window.count, "LEFT", -10, 0)
-		window:SetHeight(HEIGHT - (m + 29 + 5 - GAME_TOP))
-	else
-		window.summary:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5)
-		window.summary:SetPoint("RIGHT", window, "RIGHT", -m, 0)
-	end
-	window.summary:SetText(L.QUIET_SUMMARY)
-	-- The lines, as in the chat (a name under the mouse: its card; the wheel scrolls).
-	local list = CreateFrame("ScrollingMessageFrame", nil, window)
-	list:SetPoint("TOPLEFT", window.summary, "BOTTOMLEFT", 0, -10)
-	list:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -m, m + 32)
-	list:SetFontObject(Skin.FontFor("ChatFontNormal"))
-	list:SetJustifyH("LEFT")
-	list:SetFading(false)
-	list:SetMaxLines(KEPT)
-	list:SetHyperlinksEnabled(true)
-	list:EnableMouseWheel(true)
-	list:SetScript("OnMouseWheel", function(self, delta) if delta > 0 then self:ScrollUp() else self:ScrollDown() end end)
-	-- (a controller's stick scrolls it too, whichever button is chosen)
-	if Skin.PadWindow then
-		Skin.PadWindow(window, { wheel = function(delta)
-			if delta > 0 then list:ScrollUp() else list:ScrollDown() end
+	local game = rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows()
+	-- (the game look: the name in the game's bar, these words in its place, left of the count; the window as much less
+	-- tall as they come higher, the kicker and title 29 under the margin)
+	local height = game and HEIGHT - (Skin.Margin() + 8 + 29 + 5 - GAME_TOP) or HEIGHT
+	window = Skin.Window({
+		name = "WandererChatHidden", title = L.QUIET_TITLE, settings = "ext:chat",
+		point = { "CENTER", UIParent, "CENTER", 0, 80 }, save = "chatHidden", key = "chatHidden",
+		width = WIDTH, height = height, minWidth = 500, minHeight = height - 100, maxWidth = 1100, maxHeight = 900,
+		-- (a controller's stick scrolls the lines too, whichever button is chosen)
+		pad = { wheel = function(delta)
+			if delta > 0 then window.list:ScrollUp() else window.list:ScrollDown() end
 			return true
-		end })
-	end
-	list:SetScript("OnHyperlinkClick", function(self, link, text, button) ns.ClickLink(link, text, button, self) end)
-	if ns.WatchNames then ns.WatchNames(list) end
-	window.list = list
-	window.empty = Skin.Text(window, "GameTooltipText", "muted")
-	window.empty:SetPoint("CENTER", list, "CENTER")
-	window.empty:SetText(L.QUIET_EMPTY)
-	-- At its foot: the switch itself, then copy and empty.
-	window.switch = Skin.Check(window, L.QUIET_CHANNELS, function() return ns.On("quietChannels") end, function(on)
-		W.ChangeEverywhere(function()
-			local settings = ns.Settings()
-			if settings then settings.quietChannels = on end
-		end)
-	end, L.QUIET_CHANNELS_DESC)
-	window.switch:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", m, m + 3)
-	window.clear = Skin.SmallButton(window, L.QUIET_CLEAR, function()
-		wipe(hidden)
-		unseen = 0
-		ns.RedrawHidden()
-	end, L.QUIET_CLEAR_DESC)
-	window.clear:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -m, m)
-	window.copy = Skin.SmallButton(window, L.QUIET_COPY, Copy, L.QUIET_COPY_DESC)
-	window.copy:SetPoint("RIGHT", window.clear, "LEFT", -6, 0)
-	-- (a controller: a line chosen, its person and its links)
-	if ns.LinesButton then
-		window.lines = ns.LinesButton(window, function()
-			local all = {}
-			for index, entry in ipairs(hidden) do all[index] = Line(entry) end
-			return all
-		end)
-		window.lines:SetPoint("RIGHT", window.copy, "LEFT", -6, 0)
-	end
+		end },
+		Build = function(self)
+			local m = self.margin
+			self.title:SetPoint("RIGHT", self, "RIGHT", -(m + 60), 0)
+			self.count = Skin.Chip(self)
+			self.count:SetPoint("LEFT", self.title, "RIGHT", 8, 0)
+			self.summary = Skin.Text(self, "GameTooltipTextSmall", "muted")
+			if game then
+				self.summary:SetPoint("TOPLEFT", self, "TOPLEFT", m, -GAME_TOP)
+				self.summary:SetPoint("RIGHT", self.count, "LEFT", -10, 0)
+			else
+				self.summary:SetPoint("TOPLEFT", self.title, "BOTTOMLEFT", 0, -5)
+				self.summary:SetPoint("RIGHT", self, "RIGHT", -m, 0)
+			end
+			self.summary:SetText(L.QUIET_SUMMARY)
+			-- The lines, as in the chat (a name under the mouse: its card; the wheel scrolls); all the room the window gives.
+			local list = CreateFrame("ScrollingMessageFrame", nil, self)
+			list:SetPoint("TOPLEFT", self.summary, "BOTTOMLEFT", 0, -10)
+			list:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -m, m + 32)
+			list:SetFontObject(Skin.FontFor("ChatFontNormal"))
+			list:SetJustifyH("LEFT")
+			list:SetFading(false)
+			list:SetMaxLines(KEPT)
+			list:SetHyperlinksEnabled(true)
+			list:EnableMouseWheel(true)
+			list:SetScript("OnMouseWheel", function(frame, delta) if delta > 0 then frame:ScrollUp() else frame:ScrollDown() end end)
+			list:SetScript("OnHyperlinkClick", function(frame, link, text, button) ns.ClickLink(link, text, button, frame) end)
+			if ns.WatchNames then ns.WatchNames(list) end
+			self.list = list
+			self.empty = Skin.Text(self, "GameTooltipText", "muted")
+			self.empty:SetPoint("CENTER", list, "CENTER")
+			self.empty:SetText(L.QUIET_EMPTY)
+			-- At its foot: the switch itself, then copy and empty.
+			self.switch = Skin.Check(self, L.QUIET_CHANNELS, function() return ns.On("quietChannels") end, function(on)
+				W.ChangeEverywhere(function()
+					local settings = ns.Settings()
+					if settings then settings.quietChannels = on end
+				end)
+			end, L.QUIET_CHANNELS_DESC)
+			self.switch:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", m, m + 3)
+			self.clear = Skin.SmallButton(self, L.QUIET_CLEAR, function()
+				wipe(hidden)
+				unseen = 0
+				ns.RedrawHidden()
+			end, L.QUIET_CLEAR_DESC)
+			self.clear:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -m, m)
+			self.copy = Skin.SmallButton(self, L.QUIET_COPY, Copy, L.QUIET_COPY_DESC)
+			self.copy:SetPoint("RIGHT", self.clear, "LEFT", -6, 0)
+			-- (a controller: a line chosen, its person and its links)
+			if ns.LinesButton then
+				self.lines = ns.LinesButton(self, function()
+					local all = {}
+					for index, entry in ipairs(hidden) do all[index] = Line(entry) end
+					return all
+				end)
+				self.lines:SetPoint("RIGHT", self.copy, "LEFT", -6, 0)
+			end
+		end,
+		Refresh = function() ns.RedrawHidden() end,
+	})
 end
 
 function ns.RedrawHidden()
@@ -365,11 +368,8 @@ end
 
 function ns.ShowHidden()
 	if not window then Make() end
-	window:SetScale(Skin.FitScale(window))
-	window:Show()
-	Skin.Get(window):Layout()
 	unseen = 0
-	ns.RedrawHidden()
+	window:Open()
 end
 ns.HiddenLines = function() return hidden end -- (tests)
 

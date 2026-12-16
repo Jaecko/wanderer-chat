@@ -23,9 +23,9 @@ local Safe, Clean = U and U.Safe, U and U.Clean
 local Fold = U and (U.Fold or U.Upper)
 
 local WIDTH, HEIGHT = 620, 360
-local MIN_WIDTH, MIN_HEIGHT, MAX_WIDTH, MAX_HEIGHT = 520, 280, 1100, 900 -- resized by its corner
+local MIN_WIDTH, MIN_HEIGHT, MAX_WIDTH, MAX_HEIGHT = 540, 330, 1100, 900 -- resized by its corner
 local LIST_WIDTH = 208 -- a whole name fits (twelve letters, the game's longest)
-local ROW_HEIGHT = 40 -- the name, then a quiet line under it
+local ROW_HEIGHT, ROW_PADDING = 40, 12 -- the name, then a quiet line under it; the room around them
 local INFO_LINES = 3 -- room kept under the conversation's name for who they are
 local MAX_LINES = 200 -- kept per person
 local MAX_PEOPLE = 40
@@ -960,19 +960,26 @@ function ns.RefreshMessages()
 	for _, entry in ipairs(AllConversations()) do
 		if Matches(entry, query) then all[#all + 1] = entry end
 	end
-	-- More people than the list's height: the wheel goes down the list (the first ones out of sight above).
-	local fit = math.max(1, math.floor(((list:GetHeight() or 0) - SEARCH_HEIGHT) / ROW_HEIGHT))
-	listOffset = math.max(0, math.min(listOffset, #all - fit))
 	unitOf = AroundUnits() -- (the units around read once for every row's portrait)
-	for index, entry in ipairs(all) do
-		local row = RowFor(index)
-		FillRow(row, entry)
-		row:ClearAllPoints()
-		row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -SEARCH_HEIGHT - (index - 1 - listOffset) * ROW_HEIGHT)
-		row:SetPoint("RIGHT", list, "RIGHT", 0, 0)
-		row:SetShown(index > listOffset)
-	end
+	for index, entry in ipairs(all) do FillRow(RowFor(index), entry) end
 	unitOf = nil
+	-- (a row holds its two lines, whatever the size of the words players chose)
+	local rowHeight = ROW_HEIGHT
+	if rows[1] and all[1] then
+		rowHeight = math.max(ROW_HEIGHT, math.ceil(U.Measure(rows[1].name, "GetStringHeight", 14) + U.Measure(rows[1].line, "GetStringHeight", 12)) + ROW_PADDING)
+	end
+	-- More people than the list's height: the wheel goes down the list (the first ones out of sight above).
+	local fit = math.max(1, math.floor(((list:GetHeight() or 0) - SEARCH_HEIGHT) / rowHeight))
+	listOffset = math.max(0, math.min(listOffset, #all - fit))
+	local last = (list:GetHeight() or 0) >= SEARCH_HEIGHT + rowHeight and listOffset + fit or #all
+	for index in ipairs(all) do
+		local row = rows[index]
+		row:SetHeight(rowHeight)
+		row:ClearAllPoints()
+		row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -SEARCH_HEIGHT - (index - 1 - listOffset) * rowHeight)
+		row:SetPoint("RIGHT", list, "RIGHT", 0, 0)
+		row:SetShown(index > listOffset and index <= last) -- (whole rows only: none half under the foot)
+	end
 	for index = #all + 1, #rows do
 		rows[index].key = nil
 		rows[index]:Hide()
@@ -1061,15 +1068,13 @@ end
 
 -- (a draft begun or emptied: its row says so, once for the letters typed together)
 local RowsSoon = U.Debounce(0.3, function() ns.RefreshMessages() end)
+-- (the window resized: the bubbles and the people drawn again once the size has settled)
+local Reflow = U.Debounce(0.12, function()
+	if not (window and window:IsShown()) then return end
+	if current then ShowConversation(current) else ns.RefreshMessages() end
+end)
 
 local function CreateWindow()
-	window = Skin.CreateWindow("WandererChatMessages", "MEDIUM")
-	Skin.Sounds(window, Skin.SOUNDS.open, Skin.SOUNDS.close)
-	-- The size chosen last time, within reason.
-	local size = type(ns.DB().size) == "table" and ns.DB().size or {}
-	window:SetSize(Skin.Within(tonumber(size[1]) or WIDTH, MIN_WIDTH, MAX_WIDTH),
-		Skin.Within(tonumber(size[2]) or HEIGHT, MIN_HEIGHT, MAX_HEIGHT))
-	Skin.Dress(window, { "LEFT", UIParent, "LEFT", 40, 60 }, "messagesPos")
 	-- Escape closes it like every window (Skin.Dress keeps it in UISpecialFrames); while writing, the first Escape
 	-- only leaves the answer line, as in the game's chat.
 	local margin = Skin.Margin() + 6
@@ -1077,163 +1082,174 @@ local function CreateWindow()
 	-- and the person right under the bar, the "..." at the margin)
 	local game = rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows()
 	local top, corner = game and 8 or margin, game and margin or 36
+	local laid = {} -- the size the pieces were laid for
 
-	-- The people, on the left.
-	list = CreateFrame("Frame", nil, window)
-	list:SetPoint("TOPLEFT", window, "TOPLEFT", margin, -top)
-	list:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin)
-	list:SetWidth(LIST_WIDTH)
-	if list.SetClipsChildren then list:SetClipsChildren(true) end -- a short window: the last people under the rest
-	local line = Skin.Rule(window, true, 0.2)
-	line:SetPoint("TOPLEFT", list, "TOPRIGHT", 6, 0)
-	line:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 6, 0)
-	window.empty = Skin.Text(list, "GameTooltipTextSmall", "muted")
-	-- Search: a name or a word.
-	window.search = Skin.CreateInput(list, "WandererChatMessagesSearch", 40, {
-		hint = L.MESSAGES_SEARCH,
-		onChange = function()
-			listOffset = 0 -- (a new search starts at the top of what it finds)
-			ns.RefreshMessages()
+	window = Skin.Window({
+		name = "WandererChatMessages", point = { "LEFT", UIParent, "LEFT", 40, 60 }, save = "messagesPos", key = "chatMessages",
+		width = WIDTH, height = HEIGHT, minWidth = MIN_WIDTH, minHeight = MIN_HEIGHT, maxWidth = MAX_WIDTH, maxHeight = MAX_HEIGHT,
+		-- (the size chosen last time stays where it was kept)
+		size = { get = function() return ns.DB().size end, set = function(width, height) ns.DB().size = { width, height } end },
+		-- (no heading: the person is the title; its cog and "?" are made below)
+		head = false,
+		Build = function(made)
+			window = made
+				-- The people, on the left.
+				list = CreateFrame("Frame", nil, window)
+				list:SetPoint("TOPLEFT", window, "TOPLEFT", margin, -top)
+				list:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin)
+				list:SetWidth(LIST_WIDTH)
+				if list.SetClipsChildren then list:SetClipsChildren(true) end -- a short window: the last people under the rest
+				local line = Skin.Rule(window, true, 0.2)
+				line:SetPoint("TOPLEFT", list, "TOPRIGHT", 6, 0)
+				line:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 6, 0)
+				window.empty = Skin.Text(list, "GameTooltipTextSmall", "muted")
+				-- Search: a name or a word.
+				window.search = Skin.CreateInput(list, "WandererChatMessagesSearch", 40, {
+					hint = L.MESSAGES_SEARCH,
+					onChange = function()
+						listOffset = 0 -- (a new search starts at the top of what it finds)
+						ns.RefreshMessages()
+					end,
+					onEscape = function(self) self:SetText("") self:ClearFocus() end,
+				})
+				window.search:SetHeight(20)
+
+				window.search:SetPoint("TOPLEFT", list, "TOPLEFT", 0, 0)
+				window.search:SetPoint("RIGHT", list, "RIGHT", 0, 0)
+				window.empty:SetPoint("TOPLEFT", list, "TOPLEFT", 4, -SEARCH_HEIGHT - 4)
+				window.empty:SetPoint("RIGHT", list, "RIGHT", -4, 0)
+				window.empty:SetText(L.MESSAGES_EMPTY)
+				list:EnableMouseWheel(true)
+				list:SetScript("OnMouseWheel", function(_, delta)
+					listOffset = math.max(0, listOffset - delta)
+					ns.RefreshMessages()
+				end)
+
+				-- The conversation, on the right.
+				portrait = Portrait(window, PORTRAIT)
+				portrait:SetPoint("TOPLEFT", list, "TOPRIGHT", 16, 0)
+				-- The options of the person shown, at the top right of the conversation (the cross keeps its corner).
+				window.options = MoreButton(window, function(self) OpenMenu(self, current) end, true, L.MESSAGES_PERSON_HINT)
+				window.options:SetPoint("TOPRIGHT", window, "TOPRIGHT", -corner, -top)
+				window.options:Hide()
+				-- The window's settings (colors, popup, sound), as every window's cog, left of the "...".
+				window.cog = Skin.GlyphButton(window, "cog", 14, L.SETTINGS_COG, function() W.OpenOptions("ext:chat") end)
+				window.cog:SetPoint("RIGHT", window.options, "LEFT", -4, 0)
+				header = Skin.Text(window, "GameTooltipHeaderText", "gold")
+				header:SetPoint("TOPLEFT", portrait, "TOPRIGHT", 12, -3)
+				-- (the heading's "?" left of the cog: what the window does)
+				local help = Skin.Help and Skin.Help(window, L.MESSAGES_HELP, "HEADING")
+				header:SetPoint("RIGHT", window, "RIGHT", -corner - Skin.ROW_MORE - 26 - (help and 20 or 0), 0)
+				if header.SetWordWrap then header:SetWordWrap(false) end
+				-- Who they are, under the name.
+				info = Skin.Text(window, "GameTooltipTextSmall", "soft")
+				info:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
+				-- (the whole width up to the "..." button's edge, on more lines rather than cut)
+				info:SetPoint("RIGHT", window, "RIGHT", -corner, 0)
+				if info.SetWordWrap then info:SetWordWrap(true) end
+				if info.SetMaxLines then info:SetMaxLines(INFO_LINES) end
+				-- A click on the person (portrait or name): what can be done with them.
+				person = CreateFrame("Button", nil, window)
+				person:SetPoint("TOPLEFT", portrait, "TOPLEFT")
+				person:SetPoint("BOTTOMRIGHT", info, "BOTTOMRIGHT")
+				person:RegisterForClicks("LeftButtonUp", "RightButtonUp") -- (both open its menu: no top button)
+				person:SetScript("OnClick", function(self) OpenMenu(self, current) end)
+				Skin.Tooltip(person, L.MESSAGES_PERSON_HINT, "ANCHOR_BOTTOM")
+				person:Hide()
+				window.options:SetFrameLevel(person:GetFrameLevel() + 2)
+				if window.cog then window.cog:SetFrameLevel(person:GetFrameLevel() + 2) end
+				-- (the answer line is for a keyboard only, on purpose: writing needs one, as in the game's own chat)
+				input = Skin.CreateInput(window, "WandererChatMessagesInput", 255)
+				-- (the server counts bytes, not letters: accents and links make a line longer than it looks; as the game's own line)
+				if input.SetMaxBytes then input:SetMaxBytes(256) end
+				input:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 16, 0)
+				input:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -margin, margin)
+				input:SetScript("OnEnterPressed", Send)
+				-- (as the game's whisper line: Tab to the next person you talked with)
+				input:SetScript("OnTabPressed", function()
+					local all = AllConversations()
+					table.sort(all, function(a, b) return (a.talk.last or 0) > (b.talk.last or 0) end)
+					if not all[2] then return end
+					local at = 0
+					for index, entry in ipairs(all) do if entry.key == current then at = index end end
+					ShowConversation(all[at % #all + 1].key)
+				end)
+				-- What you write stays in its conversation until sent: leave it, come back, it is there.
+				input:SetScript("OnTextChanged", function(self)
+					if not current then return end
+					local text = self:GetText() or ""
+					local talk = Conversation(current)
+					local draft = strtrim(text) ~= "" and text or nil
+					if talk.draft ~= draft then
+						talk.draft = draft
+						RowsSoon()
+					end
+				end)
+				input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+				-- (Up and Down through what you sent, as in the game's line; hooked once its own scripts are set)
+				if ns.ArrowHistory then ns.ArrowHistory(input) end
+				thread = CreateFrame("ScrollFrame", "WandererChatMessagesHistory", window)
+				-- Room for the name and both lines of who they are, always: nothing
+				-- moves when a line comes (an answer to "look them up").
+				header:SetText("Ag")
+				info:SetText(("Ag\n"):rep(INFO_LINES - 1) .. "Ag")
+				local tall = 3 + U.Measure(header, "GetStringHeight", 16) + 4 + U.Measure(info, "GetStringHeight", 13 * INFO_LINES)
+				header:SetText("")
+				info:SetText("")
+				thread:SetPoint("TOPLEFT", portrait, "BOTTOMLEFT", 0, -10 - math.max(0, math.ceil(tall - PORTRAIT)))
+				thread:SetPoint("BOTTOMRIGHT", input, "TOPRIGHT", 0, THREAD_GAP)
+				thread.hintRoom = false
+				-- (a controller: the right stick scrolls the thread, said under it, small; PadHint shows it)
+				window.padHint = Skin.Text(window, "GameTooltipTextSmall", "muted")
+				window.padHint:SetPoint("BOTTOMLEFT", input, "TOPLEFT", 2, 4)
+				window.padHint:SetPoint("BOTTOMRIGHT", input, "TOPRIGHT", -2, 4)
+				window.padHint:SetJustifyH("RIGHT")
+				if window.padHint.SetWordWrap then window.padHint:SetWordWrap(false) end
+				window.padHint:SetText(L.MESSAGES_PAD_SCROLL)
+				window.padHint:Hide()
+				-- Its width is known from the window's (the frame may not be laid out yet).
+				thread.width = window:GetWidth() - margin * 2 - LIST_WIDTH - 16
+				-- An empty conversation says so, calmly, in its middle.
+				window.emptyThread = Skin.Text(window, "GameTooltipText", "muted")
+				window.emptyThread:SetPoint("LEFT", thread, "LEFT", 16, 0)
+				window.emptyThread:SetPoint("RIGHT", thread, "RIGHT", -16, 0)
+				window.emptyThread:SetJustifyH("CENTER")
+				window.emptyThread:SetText(L.MESSAGES_EMPTY_THREAD)
+				window.emptyThread:Hide()
+				thread.content = CreateFrame("Frame", nil, thread)
+				thread.content:SetSize(thread.width, 1)
+				thread:SetScrollChild(thread.content)
+				-- A click in the conversation, beside the bubbles: the answer line taken, ready to write (a keyboard's).
+				thread:EnableMouse(true)
+				thread.padIgnored = true -- (a controller has no keyboard to write with: never a stop on its way)
+				thread:SetScript("OnMouseUp", function(_, button)
+					if button == "LeftButton" and current and input:IsShown() and not (U.UsingPad and U.UsingPad()) then input:SetFocus() end
+				end)
+				thread:EnableMouseWheel(true)
+				thread:SetScript("OnMouseWheel", function(self, delta)
+					local range = math.max(0, used.height - (self:GetHeight() or 0))
+					local value = (self:GetVerticalScroll() or 0) - delta * SCROLL_STEP
+					self:SetVerticalScroll(math.min(range, math.max(0, value)))
+				end)
 		end,
-		onEscape = function(self) self:SetText("") self:ClearFocus() end,
-	})
-	window.search:SetHeight(20)
-
-	window.search:SetPoint("TOPLEFT", list, "TOPLEFT", 0, 0)
-	window.search:SetPoint("RIGHT", list, "RIGHT", 0, 0)
-	window.empty:SetPoint("TOPLEFT", list, "TOPLEFT", 4, -SEARCH_HEIGHT - 4)
-	window.empty:SetPoint("RIGHT", list, "RIGHT", -4, 0)
-	window.empty:SetText(L.MESSAGES_EMPTY)
-	list:EnableMouseWheel(true)
-	list:SetScript("OnMouseWheel", function(_, delta)
-		listOffset = math.max(0, listOffset - delta)
-		ns.RefreshMessages()
-	end)
-
-	-- The conversation, on the right.
-	portrait = Portrait(window, PORTRAIT)
-	portrait:SetPoint("TOPLEFT", list, "TOPRIGHT", 16, 0)
-	-- The options of the person shown, at the top right of the conversation (the cross keeps its corner).
-	window.options = MoreButton(window, function(self) OpenMenu(self, current) end, true, L.MESSAGES_PERSON_HINT)
-	window.options:SetPoint("TOPRIGHT", window, "TOPRIGHT", -corner, -top)
-	window.options:Hide()
-	-- The window's settings (colors, popup, sound), as every window's cog, left of the "...".
-	window.cog = Skin.GlyphButton(window, "cog", 14, L.SETTINGS_COG, function() W.OpenOptions("ext:chat") end)
-	window.cog:SetPoint("RIGHT", window.options, "LEFT", -4, 0)
-	header = Skin.Text(window, "GameTooltipHeaderText", "gold")
-	header:SetPoint("TOPLEFT", portrait, "TOPRIGHT", 12, -3)
-	-- (the heading's "?" left of the cog: what the window does)
-	local help = Skin.Help and Skin.Help(window, L.MESSAGES_HELP, "HEADING")
-	header:SetPoint("RIGHT", window, "RIGHT", -corner - Skin.ROW_MORE - 26 - (help and 20 or 0), 0)
-	if header.SetWordWrap then header:SetWordWrap(false) end
-	-- Who they are, under the name.
-	info = Skin.Text(window, "GameTooltipTextSmall", "soft")
-	info:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
-	-- (the whole width up to the "..." button's edge, on more lines rather than cut)
-	info:SetPoint("RIGHT", window, "RIGHT", -corner, 0)
-	if info.SetWordWrap then info:SetWordWrap(true) end
-	if info.SetMaxLines then info:SetMaxLines(INFO_LINES) end
-	-- A click on the person (portrait or name): what can be done with them.
-	person = CreateFrame("Button", nil, window)
-	person:SetPoint("TOPLEFT", portrait, "TOPLEFT")
-	person:SetPoint("BOTTOMRIGHT", info, "BOTTOMRIGHT")
-	person:RegisterForClicks("LeftButtonUp", "RightButtonUp") -- (both open its menu: no top button)
-	person:SetScript("OnClick", function(self) OpenMenu(self, current) end)
-	Skin.Tooltip(person, L.MESSAGES_PERSON_HINT, "ANCHOR_BOTTOM")
-	person:Hide()
-	window.options:SetFrameLevel(person:GetFrameLevel() + 2)
-	if window.cog then window.cog:SetFrameLevel(person:GetFrameLevel() + 2) end
-	-- (the answer line is for a keyboard only, on purpose: writing needs one, as in the game's own chat)
-	input = Skin.CreateInput(window, "WandererChatMessagesInput", 255)
-	-- (the server counts bytes, not letters: accents and links make a line longer than it looks; as the game's own line)
-	if input.SetMaxBytes then input:SetMaxBytes(256) end
-	input:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 16, 0)
-	input:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -margin, margin)
-	input:SetScript("OnEnterPressed", Send)
-	-- (as the game's whisper line: Tab to the next person you talked with)
-	input:SetScript("OnTabPressed", function()
-		local all = AllConversations()
-		table.sort(all, function(a, b) return (a.talk.last or 0) > (b.talk.last or 0) end)
-		if not all[2] then return end
-		local at = 0
-		for index, entry in ipairs(all) do if entry.key == current then at = index end end
-		ShowConversation(all[at % #all + 1].key)
-	end)
-	-- What you write stays in its conversation until sent: leave it, come back, it is there.
-	input:SetScript("OnTextChanged", function(self)
-		if not current then return end
-		local text = self:GetText() or ""
-		local talk = Conversation(current)
-		local draft = strtrim(text) ~= "" and text or nil
-		if talk.draft ~= draft then
-			talk.draft = draft
-			RowsSoon()
-		end
-	end)
-	input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-	-- (Up and Down through what you sent, as in the game's line; hooked once its own scripts are set)
-	if ns.ArrowHistory then ns.ArrowHistory(input) end
-	thread = CreateFrame("ScrollFrame", "WandererChatMessagesHistory", window)
-	-- Room for the name and both lines of who they are, always: nothing
-	-- moves when a line comes (an answer to "look them up").
-	header:SetText("Ag")
-	info:SetText(("Ag\n"):rep(INFO_LINES - 1) .. "Ag")
-	local tall = 3 + U.Measure(header, "GetStringHeight", 16) + 4 + U.Measure(info, "GetStringHeight", 13 * INFO_LINES)
-	header:SetText("")
-	info:SetText("")
-	thread:SetPoint("TOPLEFT", portrait, "BOTTOMLEFT", 0, -10 - math.max(0, math.ceil(tall - PORTRAIT)))
-	thread:SetPoint("BOTTOMRIGHT", input, "TOPRIGHT", 0, THREAD_GAP)
-	thread.hintRoom = false
-	-- (a controller: the right stick scrolls the thread, said under it, small; PadHint shows it)
-	window.padHint = Skin.Text(window, "GameTooltipTextSmall", "muted")
-	window.padHint:SetPoint("BOTTOMLEFT", input, "TOPLEFT", 2, 4)
-	window.padHint:SetPoint("BOTTOMRIGHT", input, "TOPRIGHT", -2, 4)
-	window.padHint:SetJustifyH("RIGHT")
-	if window.padHint.SetWordWrap then window.padHint:SetWordWrap(false) end
-	window.padHint:SetText(L.MESSAGES_PAD_SCROLL)
-	window.padHint:Hide()
-	-- Its width is known from the window's (the frame may not be laid out yet).
-	thread.width = window:GetWidth() - margin * 2 - LIST_WIDTH - 16
-	-- An empty conversation says so, calmly, in its middle.
-	window.emptyThread = Skin.Text(window, "GameTooltipText", "muted")
-	window.emptyThread:SetPoint("LEFT", thread, "LEFT", 16, 0)
-	window.emptyThread:SetPoint("RIGHT", thread, "RIGHT", -16, 0)
-	window.emptyThread:SetJustifyH("CENTER")
-	window.emptyThread:SetText(L.MESSAGES_EMPTY_THREAD)
-	window.emptyThread:Hide()
-	thread.content = CreateFrame("Frame", nil, thread)
-	thread.content:SetSize(thread.width, 1)
-	thread:SetScrollChild(thread.content)
-	-- A click in the conversation, beside the bubbles: the answer line taken, ready to write (a keyboard's).
-	thread:EnableMouse(true)
-	thread.padIgnored = true -- (a controller has no keyboard to write with: never a stop on its way)
-	thread:SetScript("OnMouseUp", function(_, button)
-		if button == "LeftButton" and current and input:IsShown() and not (U.UsingPad and U.UsingPad()) then input:SetFocus() end
-	end)
-	thread:EnableMouseWheel(true)
-	thread:SetScript("OnMouseWheel", function(self, delta)
-		local range = math.max(0, used.height - (self:GetHeight() or 0))
-		local value = (self:GetVerticalScroll() or 0) - delta * SCROLL_STEP
-		self:SetVerticalScroll(math.min(range, math.max(0, value)))
-	end)
-
-	-- The corner: dragged, the window grows or shrinks; the bubbles follow once let go.
-	Skin.Resizable(window, {
-		minWidth = MIN_WIDTH, minHeight = MIN_HEIGHT, maxWidth = MAX_WIDTH, maxHeight = MAX_HEIGHT,
-		onResized = function(width, height)
-			ns.DB().size = { width, height }
+		-- The thread is as wide as the window leaves it; the bubbles follow (drawn again when the size settles).
+		Layout = function(_, width, height)
 			thread.width = width - margin * 2 - LIST_WIDTH - 16
 			thread.content:SetWidth(thread.width)
+			if laid.width ~= width or laid.height ~= height then
+				laid.width, laid.height = width, height
+				Reflow()
+			end
+		end,
+		-- (its corner let go)
+		Resized = function()
 			if current then ShowConversation(current) else ns.RefreshMessages() end
 		end,
 	})
-	window:HookScript("OnSizeChanged", function() Skin.Get(window):Layout() end)
 
-	window:HookScript("OnShow", function(self)
-		self:SetScale(Skin.FitScale(self))
+	window:HookScript("OnShow", function()
 		if current then ShowConversation(current) else ns.RefreshMessages() end
 	end)
-	Skin.Get(window):Layout()
 end
 
 -- The conversation shown, drawn again (a color changed).

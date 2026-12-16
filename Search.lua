@@ -108,77 +108,76 @@ local function Step(step)
 end
 
 local function Make()
-	window = Skin.CreateWindow("WandererChatSearch", "MEDIUM")
-	Skin.Sounds(window, Skin.SOUNDS.open, Skin.SOUNDS.close)
-	window:SetSize(WIDTH, HEIGHT)
-	Skin.Dress(window, { "CENTER", UIParent, "CENTER", 0, 60 }, "chatSearch")
-	local _, title, m = Skin.Header(window, "Wanderer", L.SEARCH_TITLE, { settings = "ext:chat" })
-	title:SetPoint("RIGHT", window, "RIGHT", -(m + 60), 0)
-	-- (the heading's "?": how the search goes)
-	local help = Skin.Help and Skin.Help(window, L.SEARCH_HELP, "HEADING")
-	if help then
-		help:HookScript("OnEnter", function(self)
-			if (U.UsingPad and U.UsingPad()) then Skin.ShowTip(self, L.SEARCH_HELP_PAD, "ANCHOR_BOTTOM") end
-		end)
-	end
-	-- The words to find, the count, the older and the newer.
-	window.newer = Skin.GlyphButton(window, "down", 14, function()
-		return { L.SEARCH_NEWER, (U.UsingPad and U.UsingPad()) and L.SEARCH_NEWER_DESC_PAD or L.SEARCH_NEWER_DESC }
-	end, function() Step(1) end)
-	window.older = Skin.GlyphButton(window, "up", 14, function()
-		return { L.SEARCH_OLDER, (U.UsingPad and U.UsingPad()) and L.SEARCH_OLDER_DESC_PAD or L.SEARCH_OLDER_DESC }
-	end, function() Step(-1) end)
-	window.input = Skin.CreateInput(window, "WandererChatSearchInput", QUERY_MOST, {
-		hint = L.SEARCH_HINT,
-		onChange = Search,
-		onEnter = function() Step(IsShiftKeyDown() and 1 or -1) end,
-		onEscape = function(self)
-			if (self:GetText() or "") ~= "" then return self:SetText("") end
-			self:ClearFocus()
-			window:Hide()
-		end,
-	})
-	if rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows() then
-		-- (the game look: the name in the game's bar, the words to find in its place; the window as much less tall
-		-- as they come higher, the kicker and title 29 under the margin)
-		window.input:SetPoint("TOPLEFT", window, "TOPLEFT", m, -GAME_TOP)
-		window:SetHeight(HEIGHT - (m + 29 + 10 - GAME_TOP))
-	else
-		window.input:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10)
-	end
-	window.input:SetPoint("RIGHT", window, "RIGHT", -(m + 130), 0)
-	window.older:SetPoint("LEFT", window.input, "RIGHT", 6, 0)
-	window.newer:SetPoint("LEFT", window.older, "RIGHT", 2, 0)
-	window.count = Skin.Chip(window)
-	window.count:SetPoint("LEFT", window.newer, "RIGHT", 6, 0)
-	-- The lines, as in the chat, plain (the wheel scrolls).
-	local list = CreateFrame("ScrollingMessageFrame", nil, window)
-	list:SetPoint("TOPLEFT", window.input, "BOTTOMLEFT", 0, -10)
-	list:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -m, m + 32)
-	list:SetFontObject(Skin.FontFor("ChatFontNormal"))
-	list:SetJustifyH("LEFT")
-	list:SetFading(false)
-	list:SetMaxLines(MOST)
-	list:EnableMouseWheel(true)
-	list:SetScript("OnMouseWheel", function(self, delta) if delta > 0 then self:ScrollUp() else self:ScrollDown() end end)
-	-- (a controller's stick scrolls it too, whichever button is chosen)
-	if Skin.PadWindow then
-		Skin.PadWindow(window, { wheel = function(delta)
-			if delta > 0 then list:ScrollUp() else list:ScrollDown() end
+	local game = rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows()
+	-- (the game look: the name in the game's bar, the words to find in its place; the window as much less tall as they
+	-- come higher, the kicker and title 29 under the margin)
+	local height = game and HEIGHT - (Skin.Margin() + 8 + 29 + 10 - GAME_TOP) or HEIGHT
+	window = Skin.Window({
+		name = "WandererChatSearch", title = L.SEARCH_TITLE, settings = "ext:chat", help = L.SEARCH_HELP, helpPad = L.SEARCH_HELP_PAD,
+		point = { "CENTER", UIParent, "CENTER", 0, 60 }, save = "chatSearch", key = "chatSearch",
+		width = WIDTH, height = height, minWidth = 440, minHeight = height - 140, maxWidth = 1100, maxHeight = 900,
+		-- (a controller's stick scrolls the lines too, whichever button is chosen)
+		pad = { wheel = function(delta)
+			if delta > 0 then window.list:ScrollUp() else window.list:ScrollDown() end
 			return true
-		end })
-	end
-	window.list = list
-	window.empty = Skin.Text(window, "GameTooltipText", "muted")
-	window.empty:SetPoint("CENTER", list, "CENTER")
-	window.empty:SetText(L.SEARCH_EMPTY)
-	-- At its foot: the same lines in the copy window.
-	window.copy = Skin.SmallButton(window, L.QUIET_COPY, function() W.CopyChat(source) end, L.CHAT_COPY_BUTTON_TIP)
-	window.copy:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -m, m)
-	if ns.LinesButton then
-		window.lines = ns.LinesButton(window, function() return source end)
-		window.lines:SetPoint("RIGHT", window.copy, "LEFT", -6, 0)
-	end
+		end },
+		Build = function(self)
+			local m = self.margin
+			self.title:SetPoint("RIGHT", self, "RIGHT", -(m + 60), 0)
+			-- The words to find, the count, the older and the newer.
+			self.newer = Skin.GlyphButton(self, "down", 14, function()
+				return { L.SEARCH_NEWER, (U.UsingPad and U.UsingPad()) and L.SEARCH_NEWER_DESC_PAD or L.SEARCH_NEWER_DESC }
+			end, function() Step(1) end)
+			self.older = Skin.GlyphButton(self, "up", 14, function()
+				return { L.SEARCH_OLDER, (U.UsingPad and U.UsingPad()) and L.SEARCH_OLDER_DESC_PAD or L.SEARCH_OLDER_DESC }
+			end, function() Step(-1) end)
+			self.input = Skin.CreateInput(self, "WandererChatSearchInput", QUERY_MOST, {
+				hint = L.SEARCH_HINT,
+				onChange = Search,
+				onEnter = function() Step(IsShiftKeyDown() and 1 or -1) end,
+				onEscape = function(input)
+					if (input:GetText() or "") ~= "" then return input:SetText("") end
+					input:ClearFocus()
+					self:Hide()
+				end,
+			})
+			if game then
+				self.input:SetPoint("TOPLEFT", self, "TOPLEFT", m, -GAME_TOP)
+			else
+				self.input:SetPoint("TOPLEFT", self.title, "BOTTOMLEFT", 0, -10)
+			end
+			-- (the game look: the "?", the cog and the cross are on this line, at the right: the count stops before them)
+			self.input:SetPoint("RIGHT", self, "RIGHT", -(m + 130 + (game and 66 or 0)), 0)
+			self.older:SetPoint("LEFT", self.input, "RIGHT", 6, 0)
+			self.newer:SetPoint("LEFT", self.older, "RIGHT", 2, 0)
+			self.count = Skin.Chip(self)
+			self.count:SetPoint("LEFT", self.newer, "RIGHT", 6, 0)
+			-- The lines, as in the chat, plain (the wheel scrolls); they take all the room the window gives.
+			local list = CreateFrame("ScrollingMessageFrame", nil, self)
+			list:SetPoint("TOPLEFT", self.input, "BOTTOMLEFT", 0, -10)
+			list:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -m, m + 32)
+			list:SetFontObject(Skin.FontFor("ChatFontNormal"))
+			list:SetJustifyH("LEFT")
+			list:SetFading(false)
+			list:SetMaxLines(MOST)
+			list:EnableMouseWheel(true)
+			list:SetScript("OnMouseWheel", function(frame, delta) if delta > 0 then frame:ScrollUp() else frame:ScrollDown() end end)
+			self.list = list
+			self.empty = Skin.Text(self, "GameTooltipText", "muted")
+			self.empty:SetPoint("CENTER", list, "CENTER")
+			self.empty:SetText(L.SEARCH_EMPTY)
+			-- At its foot: the same lines in the copy window.
+			self.copy = Skin.SmallButton(self, L.QUIET_COPY, function() W.CopyChat(source) end, L.CHAT_COPY_BUTTON_TIP)
+			self.copy:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -m, m)
+			if ns.LinesButton then
+				self.lines = ns.LinesButton(self, function() return source end)
+				self.lines:SetPoint("RIGHT", self.copy, "LEFT", -6, 0)
+			end
+		end,
+		-- (the line marked stays in view once the window is let go)
+		Resized = function() if window then Draw() end end,
+		Refresh = function() Search() end,
+	})
 end
 
 -- The search over a chat window's lines (frame: that window, else the tab in view).
@@ -186,10 +185,7 @@ function ns.OpenSearch(frame)
 	source = type(frame) == "table" and frame or SELECTED_CHAT_FRAME or DEFAULT_CHAT_FRAME
 	if not window then Make() end
 	Read(source)
-	window:SetScale(Skin.FitScale(window))
-	window:Show()
-	Skin.Get(window):Layout()
-	Search()
+	window:Open()
 	-- (with a controller nothing is typed: the field is not taken)
 	if not (U.UsingPad and U.UsingPad()) then
 		window.input:SetFocus()

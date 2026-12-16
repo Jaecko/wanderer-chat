@@ -14,12 +14,14 @@ local Skin = W and W.Skin
 local Safe, Clean = U and U.Safe, U and U.Clean
 
 local WIDTH, ROWS, ROW_HEIGHT = 620, 11, 36
+local ROWS_LEAST, ROWS_MOST = 5, 25 -- the lines the window holds at its least and its greatest
 local MOST = 300 -- lines read, the newest
 local LINKS_MOST = 6 -- links of one line told on its card
 local WORDS_MOST = 255
 
 local window, area
 local rows = {}
+local fitted = ROWS -- the lines shown (as tall as the window)
 local lines = {} -- { text, r, g, b }, the oldest first
 local offset = 0 -- lines skipped from the newest
 local source -- the chat window read, nil for a list given
@@ -109,11 +111,11 @@ end
 
 local function Draw()
 	if not window then return end
-	offset = math.max(0, math.min(offset, math.max(0, #lines - ROWS)))
+	offset = math.max(0, math.min(offset, math.max(0, #lines - fitted)))
 	local last = #lines - offset
 	for index, row in ipairs(rows) do
 		-- (the newest at the foot, as in the chat)
-		local line = lines[last - ROWS + index]
+		local line = index <= fitted and lines[last - fitted + index] or nil
 		row.line = line
 		row:SetShown(line ~= nil)
 		if line then
@@ -184,43 +186,60 @@ local function NewRow(index)
 		if self.line and self.words.IsTruncated and self.words:IsTruncated() then Skin.ShowTip(self, self.line.text, "ANCHOR_RIGHT") end
 	end)
 	row:SetScript("OnLeave", function(self) Skin.HideTip(self) end)
-	row.padFirst = index == ROWS or nil -- (the newest line first)
 	return row
 end
 
 local function Make()
-	window = Skin.CreateWindow("WandererChatLines", "MEDIUM")
-	Skin.Sounds(window, Skin.SOUNDS.open, Skin.SOUNDS.close)
-	Skin.Dress(window, { "CENTER", UIParent, "CENTER", 0, 60 }, "chatLines")
-	local _, _, m = Skin.Header(window, "Wanderer", L.LINES_TITLE, { settings = "ext:chat" })
-	window:SetSize(WIDTH, m + 46 + ROWS * ROW_HEIGHT + 40 + m)
-	area = CreateFrame("Frame", nil, window)
-	area:SetPoint("TOPLEFT", window, "TOPLEFT", m, -(m + 46))
-	area:SetPoint("RIGHT", window, "RIGHT", -m, 0)
-	area:SetHeight(ROWS * ROW_HEIGHT)
-	area:EnableMouseWheel(true)
-	area:SetScript("OnMouseWheel", function(_, delta) Scroll(delta > 0 and 1 or -1) end)
-	for index = 1, ROWS do rows[index] = NewRow(index) end
-	window.empty = Skin.Text(window, "GameTooltipText", "muted")
-	window.empty:SetPoint("CENTER", area, "CENTER")
-	window.empty:SetText(L.SEARCH_EMPTY)
-	window.tab = Skin.SmallButton(window, L.LINES_TAB, Tabs)
-	window.tab:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", m, m)
-	window.say = Skin.SmallButton(window, L.LINES_SAY, function(self)
-		local choices = {}
-		local function Add(slash, words) choices[#choices + 1] = { text = words, glyph = "chevron", onClick = function() ns.PadWrite(slash) end } end
-		if IsInGroup and _G.LE_PARTY_CATEGORY_INSTANCE and Clean(Safe(IsInGroup, _G.LE_PARTY_CATEGORY_INSTANCE)) then Add("/i ", _G.INSTANCE_CHAT)
-		elseif IsInRaid and Clean(Safe(IsInRaid)) then Add("/raid ", _G.RAID) elseif IsInGroup and Clean(Safe(IsInGroup)) then Add("/p ", _G.PARTY) end
-		if IsInGuild and Clean(Safe(IsInGuild)) then Add("/g ", _G.GUILD) end
-		Add("/s ", _G.SAY or "Say")
-		Skin.ActionCard(self, { title = L.LINES_SAY, rows = choices })
-	end)
-	window.say:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -m, m)
-	-- (a link read beside the lines goes with them)
-	window:HookScript("OnHide", function()
-		local tip = _G.ItemRefTooltip
-		if tip and tip.wandererLink and tip:IsShown() then tip:Hide() end
-	end)
+	local m = Skin.Margin() + 8
+	window = Skin.Window({
+		name = "WandererChatLines", title = L.LINES_TITLE, settings = "ext:chat",
+		point = { "CENTER", UIParent, "CENTER", 0, 60 }, save = "chatLines", key = "chatLines",
+		-- (as many lines as the height holds: made as they are needed)
+		width = WIDTH, height = m + 46 + ROWS * ROW_HEIGHT + 40 + m, minWidth = 420, minHeight = m + 46 + ROWS_LEAST * ROW_HEIGHT + 40 + m,
+		maxWidth = 1100, maxHeight = m + 46 + ROWS_MOST * ROW_HEIGHT + 40 + m,
+		Build = function(self)
+			area = CreateFrame("Frame", nil, self)
+			area:SetPoint("TOPLEFT", self, "TOPLEFT", self.margin, -(self.margin + 46))
+			area:SetPoint("RIGHT", self, "RIGHT", -self.margin, 0)
+			area:SetHeight(ROWS * ROW_HEIGHT)
+			area:EnableMouseWheel(true)
+			area:SetScript("OnMouseWheel", function(_, delta) Scroll(delta > 0 and 1 or -1) end)
+			self.empty = Skin.Text(self, "GameTooltipText", "muted")
+			self.empty:SetPoint("CENTER", area, "CENTER")
+			self.empty:SetText(L.SEARCH_EMPTY)
+			self.tab = Skin.SmallButton(self, L.LINES_TAB, Tabs)
+			self.tab:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", self.margin, self.margin)
+			self.say = Skin.SmallButton(self, L.LINES_SAY, function(button)
+				local choices = {}
+				local function Add(slash, words) choices[#choices + 1] = { text = words, glyph = "chevron", onClick = function() ns.PadWrite(slash) end } end
+				if IsInGroup and _G.LE_PARTY_CATEGORY_INSTANCE and Clean(Safe(IsInGroup, _G.LE_PARTY_CATEGORY_INSTANCE)) then Add("/i ", _G.INSTANCE_CHAT)
+				elseif IsInRaid and Clean(Safe(IsInRaid)) then Add("/raid ", _G.RAID) elseif IsInGroup and Clean(Safe(IsInGroup)) then Add("/p ", _G.PARTY) end
+				if IsInGuild and Clean(Safe(IsInGuild)) then Add("/g ", _G.GUILD) end
+				Add("/s ", _G.SAY or "Say")
+				Skin.ActionCard(button, { title = L.LINES_SAY, rows = choices })
+			end)
+			self.say:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -self.margin, self.margin)
+			-- (a link read beside the lines goes with them)
+			self:HookScript("OnHide", function()
+				local tip = _G.ItemRefTooltip
+				if tip and tip.wandererLink and tip:IsShown() then tip:Hide() end
+			end)
+		end,
+		-- As many lines as the height holds (each made once, the newest at the foot).
+		Layout = function(self, _, height)
+			local fit = math.max(ROWS_LEAST, math.floor((height - self.margin * 2 - 46 - 40) / ROW_HEIGHT))
+			area:SetHeight(fit * ROW_HEIGHT)
+			for index = #rows + 1, fit do rows[index] = NewRow(index) end
+			for index, row in ipairs(rows) do
+				row.padFirst = index == fit or nil -- (the newest line first)
+				if index > fit then row:Hide() end
+			end
+			if fit ~= fitted then
+				fitted = fit
+				Draw()
+			end
+		end,
+	})
 end
 
 -- The lines of a chat window (else the tab in view), or a list given ({ words }: the lines kept out of the channels).
@@ -236,9 +255,7 @@ function ns.OpenLines(frame)
 	end
 	window.tab:SetLabel(source and TabName(source) or L.QUIET_TITLE)
 	offset = 0
-	window:SetScale(Skin.FitScale(window))
-	window:Show()
-	Skin.Get(window):Layout()
+	window:Open()
 	Draw()
 end
 ns.LinesWindow = function() return window, rows end -- (tests)
