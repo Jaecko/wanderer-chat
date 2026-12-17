@@ -1,8 +1,18 @@
-# Wanderer Chat 1.3.42
+# Wanderer Chat 1.3.47
 
-### Fixed
-- Speech bubbles in the world: the words take the chat's color for that kind of line (say white, yell red, your group blue...), yours when you changed it in the game.
-- The dark plate and the gold line of a tab are as wide as its word: the last tab no longer sticks out of the chat.
-- The message at the top of the chat keeps its dark ground under every word still seen, and is now cut between two rows, never through the letters under the tabs.
-- "Kept out of the chat" is readable on the dark chat again, and there is one line of it at a time, with the total since you last opened the list.
-- The lines of before, the web links and the chat icons use the same colours, made for the screen.
+### New
+- Wanderer Adventures can show the group ads of your public channels and ask where someone is, through the chat.
+
+### Changed
+- The glass chat, the messages window, the kept lines and the arrows' history stay on with ElvUI, Prat, Chattynator, Glass or WIM loaded too.
+
+Added
+- The search of the chat opens from the options too: a controller had no way to it.
+
+New (controller)
+- The chat is read line by line: answer, greet or quote the author, see who it is, open or try on a link. From Wanderer's card, the options, the search and the hidden lines.
+- Reply on a card asks for your words on Wanderer's keyboard, and sends them on your press.
+
+### New
+- Its windows are resized by their corner (double click: the first size back), each character keeping its own. Their content follows: lists gain rows, columns take the room or give it, texts wrap.
+- Needs Wanderer 1.4.186: an older one is said.
