@@ -633,6 +633,15 @@ local function Start()
 		ReadAd = function(text) return ns.ReadAd(text) end,
 		Who = function(name, done) return ns.On() and ns.AskWho(name, done) or false end,
 		Active = function() return ns.On() end,
+		-- (your private note on a player, the one of its name card, for Wanderer Guild's member card: by guid, else by name)
+		Note = function(name, guid)
+			name = type(name) == "string" and (name:match("^([^%-]+)") or name) or nil
+			return ns.PlayerNote({ name = name, guid = guid })
+		end,
+		SetNote = function(name, guid, text)
+			name = type(name) == "string" and (name:match("^([^%-]+)") or name) or nil
+			ns.SetPlayerNote({ name = name, guid = guid }, text)
+		end,
 		OpenLines = function() if ns.On() then ns.OpenLines() end end, -- (Wanderer's card, with a controller)
 		Heard = function(fn)
 			if type(fn) == "function" then ns.Heard.On(function(line) if line.kind == "channel" or line.kind == "whisper" then fn(line) end end) end
