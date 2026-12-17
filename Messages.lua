@@ -532,7 +532,7 @@ local function Bubble()
 		local soft = Skin.COLORS.soft
 		Skin.ShowTip(self, { { Day(t) .. " " .. Hour(t), soft[1], soft[2], soft[3] } }, self.entry.me and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
 	end)
-	bubble:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	bubble:SetScript("OnLeave", function(self) Skin.HideTip(self) end)
 	bubbles[used.bubbles] = bubble
 	return bubble
 end
@@ -912,7 +912,7 @@ local function RowFor(index)
 		for part in InfoLine(talk, self.key):gmatch("[^\n]+") do lines[#lines + 1] = part end
 		if lines[2] or self.cut then ShowTip(self, lines) end
 	end)
-	row:HookScript("OnLeave", function() GameTooltip:Hide() end)
+	row:HookScript("OnLeave", function(self) Skin.HideTip(self) end)
 	rows[index] = row
 	return row
 end

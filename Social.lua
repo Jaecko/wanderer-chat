@@ -313,7 +313,7 @@ local function Card()
 	end)
 	card:HookScript("OnHide", function(self)
 		self.who, self.info, self.away = nil, nil, 0
-		if GameTooltip:IsOwned(self.note) then GameTooltip:Hide() end
+		Skin.HideTip(self.note)
 	end)
 	return card
 end
