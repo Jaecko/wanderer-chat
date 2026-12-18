@@ -611,7 +611,7 @@ local function Start()
 		ReadAd = function(text) return ns.ReadAd(text) end,
 		Who = function(name, done) return ns.On() and ns.AskWho(name, done) or false end,
 		Active = function() return ns.On() end,
-		-- (your private note on a player, the one of its name card, for Wanderer Guild's member card: by guid, else by name)
+		-- (your private note on a player, the one of its name card, for Wanderer Guilds's member card: by guid, else by name)
 		Note = function(name, guid)
 			name = type(name) == "string" and (name:match("^([^%-]+)") or name) or nil
 			return ns.PlayerNote({ name = name, guid = guid })
