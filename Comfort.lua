@@ -233,13 +233,21 @@ end
 -- Each word that is an address becomes a link (its last mark of punctuation stays outside).
 local function Linkify(text)
 	if type(text) ~= "string" or U.IsSecret(text) or text:find("|H", 1, true) then return text end
-	-- (most lines have no address: looked at word by word only when one may be there)
-	if not (text:find("://", 1, true) or text:find("www.", 1, true)) then return text end
-	return (text:gsub("%S+", function(word)
-		if not (word:match("^https?://%S") or word:match("^www%.[%w%-]+%.%a")) then return nil end
-		local address, tail = word:match("^(.-)([%.,;:!%?%)]*)$")
-		return ScreenColorize("|H" .. LINK .. address .. "|h[" .. address .. "]|h", "blue") .. tail
-	end))
+	-- (most lines have no address: looked at only when one may be there)
+	if not (text:find("://", 1, true) or text:find("www.", 1, true) or text:find("discord.", 1, true)) then return text end
+	local found = U.FindAddresses(text)
+	if #found == 0 then return text end
+	local out, at = {}, 1
+	for _, address in ipairs(found) do
+		local from, to = text:find(address, at, true)
+		if from then
+			out[#out + 1] = text:sub(at, from - 1)
+			out[#out + 1] = ScreenColorize("|H" .. LINK .. address .. "|h[" .. address .. "]|h", "blue")
+			at = to + 1
+		end
+	end
+	out[#out + 1] = text:sub(at)
+	return table.concat(out)
 end
 ns.Linkify = Linkify -- (tests)
 
@@ -306,7 +314,7 @@ local function LinkTexts(frame, depth)
 	for _, region in ipairs({ frame:GetRegions() }) do
 		if region.GetObjectType and region:GetObjectType() == "FontString" and region.GetText then
 			local text = U.Clean(region:GetText())
-			if text and (text:find("https?://") or text:find("www%.")) then
+			if text then
 				local linked = Linkify(text)
 				if linked ~= text then
 					region:SetText(linked)

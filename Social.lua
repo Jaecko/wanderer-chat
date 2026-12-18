@@ -90,19 +90,6 @@ end
 local function Friends(name) return C_FriendList and C_FriendList[name] or _G[name] end
 ns.FriendList = Friends
 
--- Your group's unit of that name (nil: not in it).
-local function GroupUnit(short, guid)
-	local raid = IsInRaid and Clean(Safe(IsInRaid))
-	local count = raid and (Clean(Safe(GetNumGroupMembers)) or 0) or 4
-	for index = 1, count do
-		local unit = (raid and "raid" or "party") .. index
-		if Clean(Safe(UnitExists, unit)) then
-			local same = guid and Clean(Safe(UnitGUID, unit)) == guid or ns.Who(Clean(Safe(UnitName, unit))) == short
-			if same then return unit, raid and index or nil end
-		end
-	end
-end
-
 local function NoteKey(info) return info.guid or info.name end
 
 local function Notes()
@@ -140,7 +127,9 @@ function ns.PersonInfo(full, guid)
 		if info[field] == nil then info[field] = value end
 	end
 	-- Your group: what the game shows of them now.
-	local unit, raidIndex = GroupUnit(short, info.guid)
+	local unit = U.UnitOf(info.guid or short, { group = true })
+	if unit == "player" then unit = nil end
+	local raidIndex = unit and tonumber(unit:match("^raid(%d+)$"))
 	if unit then
 		info.group = true
 		info.level = Clean(Safe(UnitLevel, unit))
@@ -328,8 +317,7 @@ function ns.PersonLines(info, opts)
 	if info.level then who[#who + 1] = (LEVEL or "Level") .. " " .. info.level end
 	if info.raceName then who[#who + 1] = info.raceName end
 	if info.className then
-		local r, g, b = U.ClassColor(info.class)
-		who[#who + 1] = (opts.classColor and r) and U.Colorize(info.className, r, g, b) or info.className
+		who[#who + 1] = opts.classColor and U.ClassName(info.className, info.class) or info.className
 	end
 	local where = {}
 	if info.zone then where[#where + 1] = info.zone end
@@ -374,9 +362,8 @@ local function Fill(who)
 	local m = card.margin
 	local kicker = (info.guildmate and L.CARD_GUILD) or (info.mine and L.CARD_MINE) or (info.group and L.CARD_GROUP) or L.CARD_PLAYER
 	card.kicker:SetText(card.game and kicker or U.Upper(kicker))
-	local r, g, b = U.ClassColor(info.class)
 	card.name:SetText(info.name)
-	if r then card.name:SetTextColor(r, g, b) else card.name:SetTextColor(Skin.COLORS.gold[1], Skin.COLORS.gold[2], Skin.COLORS.gold[3]) end
+	card.name:SetTextColor(U.ClassRGB(info.class, "gold"))
 	-- (the chips: a friend, in your group when the heading says otherwise)
 	local chips = {}
 	if info.friend then chips[#chips + 1] = { L.RELATION_FRIEND, "blue" } end

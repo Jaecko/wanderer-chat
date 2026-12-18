@@ -208,11 +208,6 @@ end
 
 -- Whispers from strangers ------------------------------------------------------------------------------------------
 
--- Someone of your group (by name: the game knows them so).
-local function InGroup(who)
-	return Clean(Safe(UnitInParty, who)) and true or Clean(Safe(UnitInRaid, who)) ~= nil
-end
-
 -- The people you whispered lately (full name -> when), this character's: kept whether the messages window is on
 -- or not (its conversations are kept only when it is).
 local WROTE_FOR = 30 * 86400
@@ -231,7 +226,7 @@ local function DecideWhisper(text, sender, guid)
 	if U.IsSecret(text) or U.IsSecret(sender) or U.IsSecret(guid) then return false end
 	text, guid = Clean(text), Clean(guid)
 	local who = ns.Who(sender)
-	if type(text) ~= "string" or not who or Known(who, guid) or InGroup(who) then return false end
+	if type(text) ~= "string" or not who or Known(who, guid) or U.InGroup(who) then return false end
 	-- (someone you wrote to is no stranger)
 	if Wrote()[Clean(sender)] or (ns.WroteTo and ns.WroteTo(Clean(sender))) then return false end
 	return Spam(U.Upper(U.PlainText(text))) and "spam" or false

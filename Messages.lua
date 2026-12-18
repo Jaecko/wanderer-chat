@@ -161,34 +161,9 @@ end
 -- nameplate); else the portrait of their race and gender as the game knows
 -- them; else their class.
 
-local UNITS = { "target", "focus", "mouseover" }
-for index = 1, 4 do UNITS[#UNITS + 1] = "party" .. index end
-for index = 1, 40 do UNITS[#UNITS + 1] = "raid" .. index end
-
--- guid -> unit, read in one pass over the units around (for a whole list drawn at once: ns.RefreshMessages).
-local unitOf
-local function AroundUnits()
-	local found = {}
-	for _, unit in ipairs(UNITS) do
-		local guid = Clean(Safe(UnitGUID, unit))
-		if guid and not found[guid] then found[guid] = unit end
-	end
-	for _, plate in ipairs(C_NamePlate and Safe(C_NamePlate.GetNamePlates) or {}) do
-		local unit = U.PlateUnit(plate)
-		local guid = unit and Clean(Safe(UnitGUID, unit))
-		if guid and not found[guid] then found[guid] = unit end
-	end
-	return found
-end
-
-local function UnitFor(guid)
-	if not guid then return end
-	return (unitOf or AroundUnits())[guid]
-end
-
 local function SetPortrait(texture, talk)
 	texture:SetTexCoord(0, 1, 0, 1)
-	local unit = UnitFor(talk.guid)
+	local unit = talk.guid and U.UnitOf(talk.guid)
 	if unit and SetPortraitTexture then
 		Safe(SetPortraitTexture, texture, unit)
 		return true
@@ -247,17 +222,6 @@ local function ShowPortrait(texture, talk)
 	texture.initial:SetShown(talk ~= nil and not real)
 end
 
--- A class's color (the kit's text color when unknown), and as a text code.
-local function ClassRGB(class)
-	local r, g, b = U.ClassColor(class)
-	if r then return r, g, b end
-	local c = Skin.COLORS.text
-	return c[1], c[2], c[3]
-end
-local function Hex(class)
-	return U.ColorCode(ClassRGB(class))
-end
-
 -- Who they are ------------------------------------------------------------------------------
 -- What the chat's name card knows (Social.lua: your group, friends, guild, the
 -- players met, your characters), the person near you now, a /who you asked
@@ -288,7 +252,7 @@ local function Learn(talk, key)
 	if known.online ~= nil then talk.online = known.online end
 	if known.online then talk.seenAt = time() elseif known.seenAt then talk.seenAt = known.seenAt end
 	-- Near you now (a nameplate, your target): here, and online.
-	local unit = UnitFor(talk.guid)
+	local unit = talk.guid and U.UnitOf(talk.guid)
 	if unit then
 		talk.level = Clean(Safe(UnitLevel, unit)) or talk.level
 		talk.zone = Clean(Safe(GetRealZoneText)) or talk.zone
@@ -429,7 +393,7 @@ end
 -- Window -----------------------------------------------------------------------------------
 
 local function NameOf(talk, key)
-	return Hex(talk.class) .. (talk.name or key) .. "|r"
+	return U.ColorCode(U.ClassRGB(talk.class)) .. (talk.name or key) .. "|r"
 end
 
 -- The thread of bubbles -----------------------------------------------------------------------
@@ -830,7 +794,7 @@ local function SetName(row, talk, key)
 		text:SetFontObject(NAME_SMALL_FONT)
 		row.cut = U.Measure(text, "GetStringWidth", 0) > NAME_ROOM
 	end
-	text:SetTextColor(ClassRGB(talk.class))
+	text:SetTextColor(U.ClassRGB(talk.class))
 	text:SetShadowOffset(1, -1)
 	text:SetShadowColor(0, 0, 0, 0.9)
 end
@@ -960,9 +924,7 @@ function ns.RefreshMessages()
 	for _, entry in ipairs(AllConversations()) do
 		if Matches(entry, query) then all[#all + 1] = entry end
 	end
-	unitOf = AroundUnits() -- (the units around read once for every row's portrait)
 	for index, entry in ipairs(all) do FillRow(RowFor(index), entry) end
-	unitOf = nil
 	-- (a row holds its two lines, whatever the size of the words players chose)
 	local rowHeight = ROW_HEIGHT
 	if rows[1] and all[1] then

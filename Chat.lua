@@ -132,11 +132,7 @@ function ns.Who(sender)
 end
 
 -- A name in its class's color, when its class is known.
-function ns.Named(name, guid)
-	local _, class = Safe(GetPlayerInfoByGUID, Clean(guid))
-	local r, g, b = U.ClassColor(Clean(class))
-	return r and U.Colorize(name, r, g, b) or name
-end
+function ns.Named(name, guid) return U.ClassName(name, U.ClassOfGuid(Clean(guid)), true) end
 
 -- A few words of a message, plain (no links, no colors), cut at a whole letter.
 function ns.Excerpt(text, most)
@@ -214,23 +210,13 @@ local members = {}
 local membersAt = 0 -- when it was read (time())
 local function InGuild(name) return name ~= nil and members[name] ~= nil end
 
--- Seconds since a member was last online, from the roster's years, months, days and hours (nil: unknown).
-local function Offline(index)
-	local years, months, days, hours = Safe(GetGuildRosterLastOnline, index)
-	years, months, days, hours = Clean(years), Clean(months), Clean(days), Clean(hours)
-	if not (years or months or days or hours) then return nil end
-	return (((years or 0) * 365 + (months or 0) * 30 + (days or 0)) * 24 + (hours or 0)) * 3600
-end
-
 local function ReadGuild()
 	members, membersAt = {}, time()
-	for index = 1, (IsInGuild and IsInGuild()) and Clean(Safe(GetNumGuildMembers)) or 0 do
-		local full, rank, _, level, className, zone, _, _, online, _, class, _, _, _, _, _, guid = Safe(GetGuildRosterInfo, index)
-		local name = ns.Who(full)
+	for _, member in ipairs((U.GuildRoster())) do
+		local name = ns.Who(member.full)
 		if name then
-			online = Clean(online) and true or false
-			members[name] = { rank = Clean(rank), level = Clean(level), className = Clean(className), class = Clean(class),
-				zone = Clean(zone), online = online, away = not online and Offline(index) or nil, guid = Clean(guid) }
+			members[name] = { rank = member.rank ~= "" and member.rank or nil, level = member.level ~= 0 and member.level or nil, className = member.className, class = member.class,
+				zone = member.zone, online = member.online, away = (not member.online and member.hours) and member.hours * 3600 or nil, guid = member.guid }
 		end
 	end
 	ns.GuildRead.Fire()
@@ -245,7 +231,7 @@ end
 -- The roster asked again when it is older than a minute (the game answers with GUILD_ROSTER_UPDATE).
 function ns.FreshenGuild()
 	if time() - membersAt < 60 or not (IsInGuild and IsInGuild()) then return end
-	if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) elseif GuildRoster then pcall(GuildRoster) end
+	U.AskGuildRoster()
 end
 
 -- Lines heard -------------------------------------------------------------------------------------------------
@@ -539,15 +525,7 @@ BINDING_NAME_WANDERER_MESSAGES = L.BINDING_MESSAGES_FORMER
 -- A key still on the former binding: moved to the listed one, out of a fight, so the list shows it once.
 local function MoveFormerKeys()
 	if not (GetBindingKey and SetBinding and SaveBindings) then return end
-	if InCombatLockdown and InCombatLockdown() then
-		local wait = CreateFrame("Frame")
-		wait:RegisterEvent("PLAYER_REGEN_ENABLED")
-		wait:SetScript("OnEvent", function(self)
-			self:UnregisterAllEvents()
-			MoveFormerKeys()
-		end)
-		return
-	end
+	if InCombatLockdown and InCombatLockdown() then return U.AfterFight("chat former keys", MoveFormerKeys) end
 	local keys = { Safe(GetBindingKey, "WANDERER_MESSAGES") }
 	local moved = false
 	for _, key in ipairs(keys) do
@@ -671,7 +649,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- (built on Wanderer's API 17, its ChangeEverywhere: an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 31 then return W.Print(L.NEEDS_WANDERER) end
+	if (W.API or 1) < 34 then return W.Print(L.NEEDS_WANDERER) end
 	ns.Heard, ns.GuildRead = U.Signal(), U.Signal()
 	ONLINE = U.FormatPattern(ERR_FRIEND_ONLINE_SS or "|Hplayer:%s|h[%s]|h has come online.")
 	W.RegisterExtension({
