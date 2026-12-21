@@ -464,12 +464,14 @@ end
 ns.GlassDrop = Drop -- (tests)
 
 -- A line added to a window of the chat: its words again, before it is drawn.
+local drawDue = false -- a change of lines (a new one, a scroll): drawn on the next frame, not at the 10 Hz pace
 local function Added(frame, text, _, _, _, id)
 	-- (a guild line followed for the dump: the window it came to, and whether glass reads it)
 	local guild = type(text) == "string" and not U.IsSecret(text) and ns.Trace
 		and (text:find("|Hchannel:GUILD", 1, true) or text:find("|Hchannel:OFFICER", 1, true)) and true or false
 	if guild then ns.Trace(("added to %s, glass %s"):format(tostring(frame:GetName()), tostring(active and dressed[frame] ~= nil))) end
 	if not (active and dressed[frame] and not dressed[frame].combat) then return end
+	drawDue = true
 	if type(text) ~= "string" or U.IsSecret(text) then return end
 	-- (gone up in the lines: one more to come back to)
 	local offset = Clean(Safe(frame.GetScrollOffset, frame))
@@ -723,6 +725,10 @@ local function Dress(frame)
 	if not hooked[frame] and frame.AddMessage then
 		hooked[frame] = true
 		hooksecurefunc(frame, "AddMessage", Added)
+		-- (a scroll moves every line: drawn at once)
+		for _, method in ipairs({ "ScrollUp", "ScrollDown", "ScrollToTop", "ScrollToBottom", "PageUp", "PageDown" }) do
+			if frame[method] then hooksecurefunc(frame, method, function() drawDue = true end) end
+		end
 	end
 	dressed[frame] = was
 end
@@ -1498,9 +1504,10 @@ function ns.InitGlass()
 		local value = hover:Step(wanted, elapsed, HOVER_IN, HOVER_OUT)
 		local moving = value ~= shownHover
 		if moving then ShowHover(value) end
-		-- (the lines sinceDraw ten times a second at most; every frame while the veil moves)
-		if moving or sinceDraw >= 0.1 then
-			sinceDraw = 0
+		-- (the lines drawn ten times a second at most, the game's fading being slow; at once when the veil moves, a line
+		-- comes or the window scrolls)
+		if moving or drawDue or sinceDraw >= 0.1 then
+			sinceDraw, drawDue = 0, false
 			DrawLines()
 		end
 	end)
