@@ -639,7 +639,7 @@ local function Start()
 		-- (often, while the guild's window is open: once for a burst)
 		readSoon()
 	end)
-	if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) end
+	U.AskGuildRoster()
 	ReadGuild()
 	local heard = CreateFrame("Frame")
 	for chatEvent in pairs(ns.KINDS) do pcall(heard.RegisterEvent, heard, chatEvent) end

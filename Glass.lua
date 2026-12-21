@@ -1472,11 +1472,11 @@ function ns.InitGlass()
 		soon()
 	end)
 	-- Each frame: the lines' veils, the ground under the mouse; a look now and then at the rest.
-	local since, synced, writing = 0, 0, false
+	local since, synced, writing, sinceDraw = 0, 0, false, 0
 	local driver = CreateFrame("Frame")
 	driver:SetScript("OnUpdate", function(_, elapsed)
 		if not active then return end
-		since, synced = since + elapsed, synced + elapsed
+		since, synced, sinceDraw = since + elapsed, synced + elapsed, sinceDraw + elapsed
 		if since >= CHECK then
 			since = 0
 			if Near() or Writing() then lastNear = GetTime() end
@@ -1496,8 +1496,13 @@ function ns.InitGlass()
 		local wanted = GetTime() - lastNear < LINGER and 1 or 0
 		if writing then wanted = 1 end
 		local value = hover:Step(wanted, elapsed, HOVER_IN, HOVER_OUT)
-		if value ~= shownHover then ShowHover(value) end
-		DrawLines()
+		local moving = value ~= shownHover
+		if moving then ShowHover(value) end
+		-- (the lines sinceDraw ten times a second at most; every frame while the veil moves)
+		if moving or sinceDraw >= 0.1 then
+			sinceDraw = 0
+			DrawLines()
+		end
 	end)
 	ns.RefreshGlass()
 end

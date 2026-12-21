@@ -16,7 +16,7 @@ local FALLBACK = { "BOTTOMLEFT", "BOTTOMLEFT", 470, 120 } -- the chat's place un
 local EXCERPT = 110
 local FADED = 0.35 -- a chat window this faded (Wanderer's curtain, the interface hidden) is out of sight
 
-local holder
+local holder, ticker, tickerFn
 
 -- The holder ------------------------------------------------------------------------------------------------
 
@@ -65,12 +65,14 @@ function ns.InitHolder()
 	if W.Skin.PadNotice then W.Skin.PadNotice(holder) end
 	-- (busy or free again: a fight, a scene, away; nothing tells all three, looked at twice a second)
 	local since = 0
-	CreateFrame("Frame"):SetScript("OnUpdate", function(_, elapsed)
+	ticker = CreateFrame("Frame")
+	tickerFn = function(_, elapsed)
 		since = since + elapsed
 		if since < 0.5 then return end
 		since = 0
 		ns.RefreshHolder()
-	end)
+	end
+	ticker:SetScript("OnUpdate", tickerFn)
 	-- (the chat placed by then: the place by default looked at again, once)
 	local arrival = CreateFrame("Frame")
 	arrival:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -83,6 +85,9 @@ end
 -- Shown unless you are busy.
 function ns.RefreshHolder()
 	if not holder then return end
+	-- (the look at busy or free only while the chat is on)
+	local on = ns.On()
+	if ticker and (ticker:GetScript("OnUpdate") ~= nil) ~= on then ticker:SetScript("OnUpdate", on and tickerFn or nil) end
 	holder:SetShown((ns.On() and not ns.Busy()) and true or false)
 end
 
