@@ -83,7 +83,7 @@ function ns.Options(o)
 	Under(o.Toggle("CHAT_GLASS_TIMES", L.GLASS_TIMES, L.GLASS_TIMES_DESC, true,
 		function() return ns.GlassTimesFormat ~= nil and ns.GlassTimesFormat() ~= nil end,
 		function(value)
-			if InCombatLockdown() then return end
+			if InCombatLockdown() then return W.Print(L.MSG_NOT_IN_FIGHT) end
 			local current = GetCVar("showTimestamps")
 			if value and (current == nil or current == "none") then
 				SetCVar("showTimestamps", "%H:%M ")
@@ -127,7 +127,7 @@ function ns.Options(o)
 		o.CloseSettings()
 		ns.OpenLines()
 	end))
-	if type(pick) == "table" then pick.hidden = function() return not (U.UsingPad and U.UsingPad()) end end
+	if type(pick) == "table" then pick.hidden = function() return not U.UsingPad() end end
 	Under(Check("lookingFor", "LOOKING_FOR"))
 	Under(o.Button(L.WORDS, L.WORDS_BUTTON, L.WORDS_DESC, WordsAsk("words", L.WORDS_PROMPT)))
 
@@ -157,27 +157,24 @@ function ns.Options(o)
 	end, ns.ApplyFontSize))
 	-- (the class colors and the rest are the game's own options: shown where they are)
 	local gameOptions = Under(o.Button(L.PANEL_GAME_OPTIONS, L.PANEL_GAME_OPTIONS_BUTTON, L.PANEL_GAME_OPTIONS_DESC, function()
-		if InCombatLockdown() then return end
+		if InCombatLockdown() then return W.Print(L.MSG_NOT_IN_FIGHT) end
 		local game = _G.Settings -- (the game's settings: this file's Settings() is the chat's)
 		local id = type(game) == "table" and game.SOCIAL_CATEGORY_ID
 		if not (id and game.OpenToCategory) then return end
 		-- (not with a controller: the game's settings opened from an addon block the game's own actions)
-		if U and U.UsingPad and U.UsingPad() then return end
+		if U.UsingPad() then return end
 		o.CloseSettings()
 		pcall(game.OpenToCategory, id)
 	end))
 	-- (not offered with a controller, whenever it is taken up)
-	local function UsingPad() return U and U.UsingPad and U.UsingPad() or false end
-	if type(gameOptions) == "table" then gameOptions.hidden = UsingPad end
+	if type(gameOptions) == "table" then gameOptions.hidden = function() return U.UsingPad() end end
 
 	-- Finer: where the alerts stand.
-	if W.PlaceMode then
-		o.Header(L.SECTION_PRESENCE, { advanced = true })
-		Under(o.Button(L.PLACE, L.PLACE_BUTTON, L.PLACE_DESC, function()
-			o.CloseSettings()
-			W.PlaceMode()
-		end))
-	end
+	o.Header(L.SECTION_PRESENCE, { advanced = true })
+	Under(o.Button(L.PLACE, L.PLACE_BUTTON, L.PLACE_DESC, function()
+		o.CloseSettings()
+		W.PlaceMode()
+	end))
 
 	-- Finer: the chat's comforts, writing and reading.
 	o.Header(L.SECTION_CHAT_COMFORT, { advanced = true })

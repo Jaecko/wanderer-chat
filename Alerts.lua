@@ -30,16 +30,7 @@ function ns.DefaultPlace()
 	return { "BOTTOMLEFT", "BOTTOMLEFT", math.floor(right * scale + GAP), math.floor(bottom * scale) }
 end
 
-local function Place()
-	local place = ns.DB().alertsPlace
-	if type(place) == "table" and type(place[1]) == "string" then
-		place = { place[1], place[1], place[2], place[3] }
-	else
-		place = ns.DefaultPlace()
-	end
-	holder:ClearAllPoints()
-	holder:SetPoint(place[1], UIParent, place[2], tonumber(place[3]) or 0, tonumber(place[4]) or 0)
-end
+local function Place() W.PlaceApply("chatAlerts", holder) end
 
 function ns.Holder() return holder end
 
@@ -53,16 +44,14 @@ function ns.InitHolder()
 	holder:SetMovable(true)
 	-- (read like the chat when the interface fades around it)
 	if holder.SetIgnoreParentAlpha then holder:SetIgnoreParentAlpha(true) end
-	-- (placed with Wanderer's place mode, when it has one)
-	if W.Placeable then
-		W.Placeable({ key = "chatAlerts", label = function() return L.PLACE_LABEL end, frame = holder,
-			load = function() return ns.DB().alertsPlace end, save = function(spot) ns.DB().alertsPlace = spot end,
-			enabled = function() return ns.On() end,
-			default = function() return ns.DefaultPlace() end })
-	end
+	-- (moved with Wanderer's place mode)
+	W.Placeable({ key = "chatAlerts", label = function() return L.PLACE_LABEL end, frame = holder,
+		load = function() return ns.DB().alertsPlace end, save = function(spot) ns.DB().alertsPlace = spot end,
+		enabled = function() return ns.On() end,
+		default = function() return ns.DefaultPlace() end })
 	Place()
 	-- (a controller: its touchpad goes to the cards first, their buttons and their cross)
-	if W.Skin.PadNotice then W.Skin.PadNotice(holder) end
+	W.Skin.PadNotice(holder)
 	-- (busy or free again: a fight, a scene, away; nothing tells all three, looked at twice a second)
 	local since = 0
 	ticker = CreateFrame("Frame")
@@ -104,20 +93,12 @@ end
 -- The chat windows in sight now: the tab in front of the dock, any window apart; shown and not faded.
 local function InSight()
 	local list = {}
-	local function Add(index, frame)
-		if type(frame) == "table" and frame.IsVisible and frame:IsVisible() and not ns.IsCombatLogFrame(frame)
-			and not ns.IsDebugTab(index) then
+	for _, window in ipairs(ns.ChatWindows()) do
+		local frame = window.frame
+		if frame.IsVisible and frame:IsVisible() and not ns.IsCombatLogFrame(frame) and not ns.IsDebugTab(window.index) then
 			local alpha = frame.GetEffectiveAlpha and U.Clean(U.Safe(frame.GetEffectiveAlpha, frame))
 			if type(alpha) ~= "number" or alpha >= FADED then list[#list + 1] = frame end
 		end
-	end
-	local fixed = NUM_CHAT_WINDOWS or 10
-	for index = 1, fixed do Add(index, _G["ChatFrame" .. index]) end
-	-- The whisper windows the game opened apart read as much as the others.
-	for _, name in ipairs(type(CHAT_FRAMES) == "table" and CHAT_FRAMES or {}) do
-		local frame = _G[name]
-		local index = type(frame) == "table" and frame.GetID and frame:GetID()
-		if type(index) == "number" and index > fixed then Add(index, frame) end
 	end
 	return list
 end

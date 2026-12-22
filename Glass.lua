@@ -151,14 +151,9 @@ end
 
 -- Every chat window (the game's ten, the whispers apart).
 local function Windows()
-	local list, seen = {}, {}
-	for index = 1, NUM_CHAT_WINDOWS or 10 do
-		local frame = _G["ChatFrame" .. index]
-		if type(frame) == "table" and frame.GetName then list[#list + 1], seen[frame] = frame, true end
-	end
-	for _, name in ipairs(type(CHAT_FRAMES) == "table" and CHAT_FRAMES or {}) do
-		local frame = _G[name]
-		if type(frame) == "table" and frame.GetName and not seen[frame] then list[#list + 1], seen[frame] = frame, true end
+	local list = {}
+	for _, window in ipairs(ns.ChatWindows()) do
+		if window.frame.GetName then list[#list + 1] = window.frame end
 	end
 	return list
 end
@@ -659,7 +654,7 @@ local function StyleBox(box)
 	if (tonumber(state.height) or 0) > 0 then box:SetHeight(BOX_HEIGHT) end
 	Focus(box, box.HasFocus and box:HasFocus() or (box.IsShown and box:IsShown() and Writing and Writing()) or false)
 	if state.header and state.header.SetFontObject then
-		local small = Skin.FontFor and Skin.FontFor("GameFontNormalSmall") or _G.GameFontNormalSmall
+		local small = Skin.FontFor("GameFontNormalSmall")
 		if small then pcall(state.header.SetFontObject, state.header, small) end
 	end
 	DressHeader(box)
@@ -1058,7 +1053,7 @@ end
 -- (what is under the mouse, read without any measure: in a fight the chat's geometry is hidden, and a hidden answer
 -- tested would stop the whole look; the tabs must stay reachable there)
 local function OverChat()
-	local focus = U.MouseFocus and U.MouseFocus()
+	local focus = U.MouseFocus()
 	for _ = 1, 6 do
 		if type(focus) ~= "table" or not focus.GetName then return false end
 		-- (a protected window of the game, a trade above all: none of ours, and the game forbids an addon to look into it)
@@ -1145,7 +1140,7 @@ local function DrawPin()
 	end
 	local name = ns.Named and ns.Named(entry.name, entry.guid) or entry.name
 	local words = #pending > 1 and L.GLASS_WHISPERED_MORE:format(name, #pending - 1) or L.GLASS_WHISPERED:format(name)
-	pin.text:SetText(words .. "  " .. MUTED_HEX .. "\194\183|r")
+	pin.text:SetText(words)
 	pin:Show()
 end
 
@@ -1303,7 +1298,7 @@ function ns.GlassVeils()
 	return out
 end
 
-function ns.GlassPieces() return { under = under, over = over, marker = marker, pin = pin, bar = bar, holder = holder } end
+function ns.GlassPieces() return { under = under, veils = under and under.veils, over = over, marker = marker, pin = pin, bar = bar, holder = holder } end
 function ns.GlassDecor(line) return decor[line] end
 -- Whether a chat window is dressed in glass now (its tab's count beside its words).
 function ns.GlassHolds(frame) return active and dressed[frame] ~= nil end
@@ -1320,6 +1315,7 @@ function ns.RefreshGlass()
 	if Wanted() then
 		Activate()
 		Sync()
+		DrawPin() -- (the whisper line follows the messages window's setting)
 		for frame, was in pairs(dressed) do
 			if not was.combat then ApplyFade(frame) end
 		end
@@ -1389,7 +1385,7 @@ local function Build()
 	marker.ground = marker:CreateTexture(nil, "BACKGROUND")
 	marker.ground:SetAllPoints()
 	marker.ground:SetColorTexture(INK[1], INK[2], INK[3], 0.85)
-	marker.text = (rawget(Skin, "ScreenText") or Skin.Text)(marker, "GameTooltipTextSmall", "gold")
+	marker.text = Skin.ScreenText(marker, "GameTooltipTextSmall", "gold")
 	marker.text:SetPoint("CENTER")
 	for index, side in ipairs({ "LEFT", "RIGHT" }) do
 		local rule = marker:CreateTexture(nil, "ARTWORK")
@@ -1417,18 +1413,15 @@ local function Build()
 	pin.edge:SetPoint("BOTTOMLEFT")
 	pin.edge:SetWidth(EDGE)
 	pin.edge:SetColorTexture(VIOLET[1], VIOLET[2], VIOLET[3], 0.9)
-	pin.text = (rawget(Skin, "ScreenText") or Skin.Text)(pin, "GameTooltipTextSmall", "soft")
+	pin.text = Skin.ScreenText(pin, "GameTooltipTextSmall", "soft")
 	pin.text:SetPoint("LEFT", pin, "LEFT", MARGIN + EDGE, 0)
 	if pin.text.SetWordWrap then pin.text:SetWordWrap(false) end
-	pin.close = CreateFrame("Button", nil, pin)
-	pin.close:SetSize(16, 16)
-	pin.close:SetPoint("RIGHT", pin, "RIGHT", -4, 0)
-	pin.close.icon = Skin.Glyph(pin.close, "close", 10)
-	pin.close.icon:SetPoint("CENTER")
-	pin.close:SetScript("OnClick", function()
+	pin.text:SetJustifyH("LEFT")
+	pin.close = Skin.GlyphButton(pin, "close", 10, nil, function()
 		local entry = pending[#pending]
 		if entry then Forget(entry.name) end
 	end)
+	pin.close:SetPoint("RIGHT", pin, "RIGHT", -4, 0)
 	Skin.Tooltip(pin.close, { L.GLASS_DISMISS }, "ANCHOR_TOP")
 	pin.reply = Skin.CreateLink(pin, L.GLASS_REPLY, function()
 		local entry = pending[#pending]
@@ -1436,15 +1429,16 @@ local function Build()
 		Forget(entry.name)
 		ns.Whisper(entry.full)
 	end)
-	pin.reply:SetPoint("LEFT", pin.text, "RIGHT", 4, 0)
-	-- (what they said, under the mouse)
+	-- (held at the right: a long name is cut, whole under the mouse with what they said)
+	pin.reply:SetPoint("RIGHT", pin.close, "LEFT", -6, 0)
+	pin.text:SetPoint("RIGHT", pin.reply, "LEFT", -6, 0)
 	Skin.Tooltip(pin, function()
 		local entry = pending[#pending]
-		if entry and entry.text then return { entry.name, { ns.Excerpt(entry.text, 160), (rawget(Skin, "SCREEN_COLORS") or Skin.COLORS).text[1], (rawget(Skin, "SCREEN_COLORS") or Skin.COLORS).text[2], (rawget(Skin, "SCREEN_COLORS") or Skin.COLORS).text[3] } } end
+		if entry then return { entry.name, entry.text and { ns.Excerpt(entry.text, 160), Skin.ScreenRGB("text") } } end
 	end, "ANCHOR_TOP")
 	pin:Hide()
 	-- (a controller: its touchpad goes to the whisper waiting, its answer and its cross)
-	if Skin.PadNotice then Skin.PadNotice(pin) end
+	Skin.PadNotice(pin)
 end
 
 function ns.InitGlass()

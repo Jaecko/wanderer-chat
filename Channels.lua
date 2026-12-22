@@ -85,10 +85,11 @@ end
 
 local function Card(line, title)
 	ns.Prune(seen, line.at, AGAIN)
-	seen[line.who] = line.at
-	ns.Card({ key = "channel:" .. line.who, kind = "channel", kicker = ns.Where(line), title = title,
+	local card = ns.Card({ key = "channel:" .. line.who, kind = "channel", kicker = ns.Where(line), title = title,
 		body = L.RP_TITLE_QUOTED:format(ns.Excerpt(line.text, EXCERPT)),
 		buttons = { { L.WHISPER, function() ns.Whisper(line.sender) end } } })
+	-- (only a card really shown makes them wait: one refused, too soon after another, is not held against them)
+	if card then seen[line.who] = line.at end
 end
 
 -- Where a phrase stands among the words (" LFM FOR SM "): { first, last } word numbers of each place.

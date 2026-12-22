@@ -135,19 +135,7 @@ end
 function ns.Named(name, guid) return U.ClassName(name, U.ClassOfGuid(Clean(guid)), true) end
 
 -- A few words of a message, plain (no links, no colors), cut at a whole letter.
-function ns.Excerpt(text, most)
-	text = U.PlainText(text)
-	if #text > most then text = text:sub(1, most):gsub("[\192-\255][\128-\191]*$", "") .. "..." end
-	return text
-end
-
--- Names said together: "Lysa", "Lysa and Tom", "Lysa, Tom and Eric", "Lysa, Tom and 2 others".
-function ns.Names(list)
-	if #list == 1 then return list[1] end
-	if #list == 2 then return L.NAMES_TWO:format(list[1], list[2]) end
-	if #list == 3 then return L.NAMES_THREE:format(list[1], list[2], list[3]) end
-	return L.NAMES_MANY:format(list[1], list[2], #list - 2)
-end
+function ns.Excerpt(text, most) return U.Short(U.PlainText(text), most) end
 
 -- Words of a message, upper case and plain, between spaces (" HELLO ALL "): found whole with Has().
 function ns.Words(text)
@@ -208,9 +196,12 @@ end
 -- read), guid }. Read once for a burst of updates: nothing asked of the server beyond what the game asks.
 local members = {}
 local membersAt = 0 -- when it was read (time())
+local guildStale = false -- the roster changed while the chat was off: read when it comes back
 local function InGuild(name) return name ~= nil and members[name] ~= nil end
 
 local function ReadGuild()
+	guildStale = not ns.On()
+	if guildStale then return end
 	members, membersAt = {}, time()
 	for _, member in ipairs((U.GuildRoster())) do
 		local name = ns.Who(member.full)
@@ -261,11 +252,6 @@ local ONLINE -- the game's line of someone coming online, as a pattern
 function ns.Busy()
 	return (InCombatLockdown and InCombatLockdown()) or Clean(Safe(UnitAffectingCombat, "player")) or W.InScene()
 		or Clean(Safe(UnitIsAFK, "player")) or false
-end
-
--- Whether a line matters to the cards: the guild, the group, an arrival (heard while busy: it waits, no card).
-local function Kept(line)
-	return ns.GUILD[line.kind] or ns.GROUP[line.kind] or line.arrival
 end
 
 -- The last one to speak to you or near you, for the key that answers.
@@ -334,7 +320,6 @@ local function OnEvent(_, event, text, sender, _, channel, _, flags, _, _, baseC
 			ns.last = line
 		end
 	end
-	if Kept(line) and not line.me and ns.Busy() then line.waiting = true end
 	ns.Heard.Fire(line)
 end
 
@@ -344,8 +329,8 @@ end
 function ns.Whisper(name)
 	if not name then return end
 	if ns.On("messagesWindow") then return ns.ToggleMessages(name, true) end
-	if U.UsingPad and U.UsingPad() and ns.PadWrite then return ns.PadWrite("/w " .. name .. " ") end
-	if ChatFrame_SendTell then ChatFrame_SendTell(name) end
+	if U.UsingPad() then return ns.PadWrite("/w " .. name .. " ") end
+	U.Whisper(name)
 end
 
 -- The same to a Battle.net friend (its id; its name as the game gave it, for the chat).
@@ -362,7 +347,7 @@ ns.SLASH = { GUILD = "/g ", OFFICER = "/o ", PARTY = "/p ", PARTY_LEADER = "/p "
 -- click.
 function ns.OpenChatLine(text)
 	-- (a controller has no keyboard for the game's line: the words asked for, then sent; Lines.lua)
-	if U.UsingPad and U.UsingPad() and ns.PadWrite and ns.PadWrite(text) then return end
+	if U.UsingPad() and ns.PadWrite(text) then return end
 	local open = ChatFrame_OpenChat or (ChatFrameUtil and ChatFrameUtil.OpenChat)
 	if open and text and text ~= "" then open(text, SELECTED_DOCK_FRAME or DEFAULT_CHAT_FRAME) end
 end
@@ -376,6 +361,43 @@ function ns.Answer(line)
 end
 
 -- The chat's plumbing, the same for every file ---------------------------------------------------------------
+
+-- Every chat window: { { index, frame } }, the game's ten, then the whispers it opened apart.
+function ns.ChatWindows()
+	local list, seen = {}, {}
+	for index = 1, NUM_CHAT_WINDOWS or 10 do
+		local frame = _G["ChatFrame" .. index]
+		if type(frame) == "table" then list[#list + 1], seen[frame] = { index = index, frame = frame }, true end
+	end
+	for _, name in ipairs(type(CHAT_FRAMES) == "table" and CHAT_FRAMES or {}) do
+		local frame = _G[name]
+		local index = type(frame) == "table" and not seen[frame] and frame.GetID and frame:GetID()
+		if type(index) == "number" then list[#list + 1], seen[frame] = { index = index, frame = frame }, true end
+	end
+	return list
+end
+
+-- Lines as the chat draws them, in a window of ours: its self.list (the wheel scrolls; list:Wheel(delta) for a controller's
+-- stick, a window's pad.wheel), and self.empty, what it says without any. most: the lines it holds. Placed by its window.
+function ns.LineList(window, most, empty)
+	local Skin = W.Skin
+	local list = CreateFrame("ScrollingMessageFrame", nil, window)
+	list:SetFontObject(Skin.FontFor("ChatFontNormal"))
+	list:SetJustifyH("LEFT")
+	list:SetFading(false)
+	list:SetMaxLines(most)
+	function list:Wheel(delta)
+		if delta > 0 then self:ScrollUp() else self:ScrollDown() end
+		return true
+	end
+	list:EnableMouseWheel(true)
+	list:SetScript("OnMouseWheel", list.Wheel)
+	window.list = list
+	window.empty = Skin.Text(window, "GameTooltipText", "muted")
+	window.empty:SetPoint("CENTER", list, "CENTER")
+	window.empty:SetText(empty)
+	return list
+end
 
 -- A filter on a chat event (wherever this game keeps the function).
 function ns.AddFilter(event, fn)
@@ -428,7 +450,7 @@ function ns.ClickLink(link, text, button, owner)
 	if IsShiftKeyDown() then
 		-- (the messages' answer line first, when you are writing in it)
 		if ns.MessagesInsert and ns.MessagesInsert(text) then return end
-		if type(text) == "string" and U.ChatInsert then U.ChatInsert(text) end
+		if type(text) == "string" then U.ChatInsert(text) end
 		return
 	end
 	if IsControlKeyDown() and (kind == "item" or kind == "outfit") then
@@ -453,7 +475,7 @@ function ns.ClickLink(link, text, button, owner)
 	-- (placed by Wanderer, beside the mouse: the game places this tooltip only through its own SetItemRef)
 	tip:SetOwner(UIParent, "ANCHOR_NONE")
 	tip:ClearAllPoints()
-	local x, y = ((W.Skin and W.Skin.CursorPoint) or GetCursorPosition)()
+	local x, y = W.Skin.CursorPoint()
 	local scale = UIParent:GetEffectiveScale()
 	if x and y and scale and scale > 0 then
 		tip:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x / scale + 16, y / scale + 16)
@@ -470,8 +492,10 @@ end
 -- A chat's color ("GUILD", "CHANNEL2"): r, g, b, nil when the game does not say it.
 function ns.ChatColor(chatType)
 	local info = type(ChatTypeInfo) == "table" and chatType and ChatTypeInfo[chatType]
-	if type(info) ~= "table" or type(info.r) ~= "number" then return nil end
-	return info.r, info.g or 1, info.b or 1
+	if type(info) ~= "table" then return nil end
+	local r, g, b = Clean(info.r), Clean(info.g), Clean(info.b)
+	if type(r) ~= "number" then return nil end
+	return r, g or 1, b or 1
 end
 
 -- Whether a line shown (its color, the id of its chat when the game gives it) is of one of these chats: by the
@@ -507,7 +531,10 @@ function WandererChat_ToggleMessages() if ns.ready then ns.ToggleMessages() end 
 function ns.Refresh()
 	if not ns.ready then return end
 	MoveSettings()
+	if guildStale and ns.On() then ReadGuild() end
 	ns.RefreshComfort()
+	-- (the window or the chat switched off: it closes, its answers would no longer arrive)
+	if not ns.On("messagesWindow") then ns.HideMessages() end
 	ns.RefreshMessages()
 	ns.RefreshChatWhisperButton()
 	ns.RefreshTabs()
@@ -565,8 +592,8 @@ local function Start()
 			end
 			return
 		end
-		-- (/wchat search: the search over the chat in view)
-		if type(words) == "string" and strtrim(words):lower() == "search" and ns.OpenSearch then return ns.OpenSearch() end
+		-- (/wchat search: the search over the chat in view; the chat off: its page, as /wchat alone)
+		if type(words) == "string" and strtrim(words):lower() == "search" and ns.On() then return ns.OpenSearch() end
 		ns.ToggleMessages()
 	end
 	-- (the guild's lines followed for the dump: what you send there, and each window's filters reached; first of ours)
@@ -618,9 +645,10 @@ local function Start()
 		end,
 		SetNote = function(name, guid, text)
 			name = type(name) == "string" and (name:match("^([^%-]+)") or name) or nil
-			ns.SetPlayerNote({ name = name, guid = guid }, text)
+			return ns.SetPlayerNote({ name = name, guid = guid }, text)
 		end,
-		OpenLines = function() if ns.On() then ns.OpenLines() end end, -- (Wanderer's card, with a controller)
+		-- (Wanderer's card, with a controller; the chat off: its page, where it is turned on)
+		OpenLines = function() if ns.On() then ns.OpenLines() else W.OpenOptions("ext:chat") end end,
 		Heard = function(fn)
 			if type(fn) == "function" then ns.Heard.On(function(line) if line.kind == "channel" or line.kind == "whisper" then fn(line) end end) end
 		end,
@@ -648,8 +676,8 @@ end
 
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
-	-- (built on Wanderer's API 17, its ChangeEverywhere: an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 37 then return W.Print(L.NEEDS_WANDERER) end
+	-- (built on Wanderer's API 38: an older Wanderer is only asked to update, nothing of it is called)
+	if (W.API or 1) < 38 then return W.Print(L.NEEDS_WANDERER) end
 	ns.Heard, ns.GuildRead = U.Signal(), U.Signal()
 	ONLINE = U.FormatPattern(ERR_FRIEND_ONLINE_SS or "|Hplayer:%s|h[%s]|h has come online.")
 	W.RegisterExtension({

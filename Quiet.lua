@@ -91,7 +91,7 @@ end
 local function Known(who, guid)
 	if who == ns.Me() or (guid and guid == Clean(Safe(UnitGUID, "player"))) then return true end
 	if guid and (Clean(Safe(C_FriendList and C_FriendList.IsFriend, guid)) or Clean(Safe(IsGuildMember, guid))) then return true end
-	return ns.GuildMember(who) ~= nil
+	return ns.GuildMember(who) ~= nil or U.InGroup(who)
 end
 
 -- Why a line stays out ("repeat", "spam", "word"), or false; and the word, for "word".
@@ -119,9 +119,6 @@ local function Decide(text, sender, guid)
 	return false
 end
 
--- The screen's colors (the chat is drawn on the dark world, never on a window's ground).
-local function Screen() return rawget(Skin, "SCREEN_COLORS") or Skin.COLORS end
-
 -- Whether a chat line is the notice (by its own link only: a line is never compared with anything else).
 function ns.QuietLine(text)
 	return type(text) == "string" and not U.IsSecret(text) and text:find(LINK, 1, true) ~= nil
@@ -139,11 +136,16 @@ end
 -- at a time in a window: the new one takes the old one's place and says the total since the list was opened.
 local function Notice()
 	noticeSoon = false
-	if count == 0 then return end
+	-- (the list opened or emptied since: nothing new to say)
+	if count == 0 or unseen == 0 then
+		count = 0
+		wipe(frames)
+		return
+	end
 	lastNotice = GetTime()
-	local muted, label = Screen().muted, Screen().label
+	-- (the screen's colors: the chat is drawn on the dark world, never on a window's ground)
 	local words = L.QUIET_NOTICE:format(U.Plural(unseen, L.QUIET_ONE, L.QUIET_MANY)) .. " "
-		.. U.Colorize("|H" .. LINK .. "|h[" .. L.QUIET_SHOW_THEM .. "]|h", label[1], label[2], label[3])
+		.. Skin.ScreenColorize("|H" .. LINK .. "|h[" .. L.QUIET_SHOW_THEM .. "]|h", "label")
 	count = 0
 	local targets = {}
 	for frame in pairs(frames) do targets[frame] = true end
@@ -151,7 +153,7 @@ local function Notice()
 	for frame in pairs(targets) do
 		if frame.AddMessage then
 			if noticed[frame] then TakeOut(frame) end
-			frame:AddMessage(words, muted[1], muted[2], muted[3])
+			frame:AddMessage(words, Skin.ScreenRGB("muted"))
 			noticed[frame] = true
 		end
 	end
@@ -277,7 +279,7 @@ local function Copy()
 end
 
 local function Make()
-	local game = rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows()
+	local game = Skin.GameWindows()
 	-- (the game look: the name in the game's bar, these words in its place, left of the count; the window as much less
 	-- tall as they come higher, the kicker and title 29 under the margin)
 	local height = game and HEIGHT - (Skin.Margin() + 8 + 29 + 5 - GAME_TOP) or HEIGHT
@@ -286,15 +288,16 @@ local function Make()
 		point = { "CENTER", UIParent, "CENTER", 0, 80 }, save = "chatHidden", key = "chatHidden",
 		width = WIDTH, height = height, minWidth = 500, minHeight = height - 100, maxWidth = 1100, maxHeight = 900,
 		-- (a controller's stick scrolls the lines too, whichever button is chosen)
-		pad = { wheel = function(delta)
-			if delta > 0 then window.list:ScrollUp() else window.list:ScrollDown() end
-			return true
-		end },
+		pad = { wheel = function(delta) return window.list:Wheel(delta) end },
 		Build = function(self)
 			local m = self.margin
 			self.title:SetPoint("RIGHT", self, "RIGHT", -(m + 60), 0)
 			self.count = Skin.Chip(self)
-			self.count:SetPoint("LEFT", self.title, "RIGHT", 8, 0)
+			if game then
+				self.count:SetPoint("LEFT", self.title, "RIGHT", 8, 0)
+			else
+				self.count:SetPoint("LEFT", self.title, "LEFT", U.Measure(self.title, "GetStringWidth", 100) + 8, 0)
+			end
 			self.summary = Skin.Text(self, "GameTooltipTextSmall", "muted")
 			if game then
 				self.summary:SetPoint("TOPLEFT", self, "TOPLEFT", m, -GAME_TOP)
@@ -305,22 +308,11 @@ local function Make()
 			end
 			self.summary:SetText(L.QUIET_SUMMARY)
 			-- The lines, as in the chat (a name under the mouse: its card; the wheel scrolls); all the room the window gives.
-			local list = CreateFrame("ScrollingMessageFrame", nil, self)
+			local list = ns.LineList(self, KEPT, L.QUIET_EMPTY)
 			list:SetPoint("TOPLEFT", self.summary, "BOTTOMLEFT", 0, -10)
-			list:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -m, m + 32)
-			list:SetFontObject(Skin.FontFor("ChatFontNormal"))
-			list:SetJustifyH("LEFT")
-			list:SetFading(false)
-			list:SetMaxLines(KEPT)
 			list:SetHyperlinksEnabled(true)
-			list:EnableMouseWheel(true)
-			list:SetScript("OnMouseWheel", function(frame, delta) if delta > 0 then frame:ScrollUp() else frame:ScrollDown() end end)
 			list:SetScript("OnHyperlinkClick", function(frame, link, text, button) ns.ClickLink(link, text, button, frame) end)
 			if ns.WatchNames then ns.WatchNames(list) end
-			self.list = list
-			self.empty = Skin.Text(self, "GameTooltipText", "muted")
-			self.empty:SetPoint("CENTER", list, "CENTER")
-			self.empty:SetText(L.QUIET_EMPTY)
 			-- At its foot: the switch itself, then copy and empty.
 			self.switch = Skin.Check(self, L.QUIET_CHANNELS, function() return ns.On("quietChannels") end, function(on)
 				W.ChangeEverywhere(function()
@@ -328,7 +320,6 @@ local function Make()
 					if settings then settings.quietChannels = on end
 				end)
 			end, L.QUIET_CHANNELS_DESC)
-			self.switch:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", m, m + 3)
 			self.clear = Skin.SmallButton(self, L.QUIET_CLEAR, function()
 				wipe(hidden)
 				unseen = 0
@@ -347,7 +338,20 @@ local function Make()
 				self.lines:SetPoint("RIGHT", self.copy, "LEFT", -6, 0)
 			end
 		end,
-		Refresh = function() ns.RedrawHidden() end,
+		-- The foot: the switch beside the buttons, on a line of its own above them when they fill the width (the controller's
+		-- one more button, long words).
+		Layout = function(self, width)
+			local m = self.margin
+			local need = self.switch:GetWidth() + 12 + self.copy:GetWidth() + 6 + self.clear:GetWidth()
+			if self.lines and self.lines:IsShown() then need = need + 6 + self.lines:GetWidth() end
+			local lift = need > width - 2 * m and 27 or 0
+			self.switch:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", m, m + 3 + lift)
+			self.list:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -m, m + 32 + lift)
+		end,
+		Refresh = function(self)
+			self:Layout(self:GetWidth())
+			ns.RedrawHidden()
+		end,
 	})
 end
 
@@ -357,7 +361,9 @@ function ns.RedrawHidden()
 	for _, entry in ipairs(hidden) do window.list:AddMessage(Line(entry)) end
 	window.empty:SetShown(hidden[1] == nil)
 	window.count:Set(hidden[1] and tostring(#hidden) or nil, "grey")
-	if hidden[1] then window.copy:Enable() window.clear:Enable() else window.copy:Disable() window.clear:Disable() end
+	for _, button in ipairs({ window.copy, window.clear, window.lines }) do
+		if hidden[1] then button:Enable() else button:Disable() end
+	end
 	window.switch:Refresh()
 end
 

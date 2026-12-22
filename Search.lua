@@ -16,7 +16,6 @@ local WIDTH, HEIGHT = 600, 400
 local GAME_TOP = 3 -- (the game look: the words to find on the line of the cog)
 local MOST = 500 -- lines read, the newest
 local QUERY_MOST = 60
-local FOUND_COLOR = "|cffffd35c" -- the gold of your name (Highlight.lua)
 local UTF8_LETTER = "[%z\1-\127\194-\244][\128-\191]*"
 
 local window
@@ -29,21 +28,16 @@ local query = "" -- folded
 -- The lines of a chat window, plain (the colors put by the chat taken away first).
 local function Read(frame)
 	wipe(lines)
-	if not (frame and frame.GetNumMessages and frame.GetMessageInfo) then return end
-	local count = Clean(Safe(frame.GetNumMessages, frame)) or 0
-	for index = math.max(1, count - MOST + 1), count do
-		local text, r, g, b = Safe(frame.GetMessageInfo, frame, index)
-		if type(text) == "string" and not U.IsSecret(text) then
-			local plain = U.PlainText(ns.Unpainted and ns.Unpainted(text) or text):gsub("||", "|")
-			lines[#lines + 1] = { plain = plain, folded = U.Fold(plain), r = Clean(r), g = Clean(g), b = Clean(b) }
-		end
+	for _, line in ipairs(U.ChatLines(frame, MOST)) do
+		local plain = U.PlainText(ns.Unpainted(line.text)):gsub("||", "|")
+		lines[#lines + 1] = { plain = plain, folded = U.Fold(plain), r = line.r, g = line.g, b = line.b }
 	end
 end
 
 -- Words to show as they are (a bar shown as a bar).
 local function Escaped(text) return (text:gsub("|", "||")) end
 
--- A line with the words found in gold. Found letter by letter (folded each: "foret" finds "Forêt").
+-- A line with the words found in gold (your name's, Highlight.lua). Found letter by letter (folded each: "foret" finds "Forêt").
 local function Marked(plain, words)
 	local letters, folded, owner = {}, {}, {}
 	for from, letter in plain:gmatch("()(" .. UTF8_LETTER .. ")") do
@@ -59,7 +53,7 @@ local function Marked(plain, words)
 		if not from then break end
 		local first, final = letters[owner[from]], letters[owner[to]]
 		out[#out + 1] = Escaped(plain:sub(last, first[1] - 1))
-		out[#out + 1] = FOUND_COLOR .. Escaped(plain:sub(first[1], final[2])) .. "|r"
+		out[#out + 1] = ns.NAMED_COLOR .. Escaped(plain:sub(first[1], final[2])) .. "|r"
 		last, start = final[2] + 1, to + 1
 	end
 	out[#out + 1] = Escaped(plain:sub(last))
@@ -108,7 +102,7 @@ local function Step(step)
 end
 
 local function Make()
-	local game = rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows()
+	local game = Skin.GameWindows()
 	-- (the game look: the name in the game's bar, the words to find in its place; the window as much less tall as they
 	-- come higher, the kicker and title 29 under the margin)
 	local height = game and HEIGHT - (Skin.Margin() + 8 + 29 + 10 - GAME_TOP) or HEIGHT
@@ -117,19 +111,16 @@ local function Make()
 		point = { "CENTER", UIParent, "CENTER", 0, 60 }, save = "chatSearch", key = "chatSearch",
 		width = WIDTH, height = height, minWidth = 440, minHeight = height - 140, maxWidth = 1100, maxHeight = 900,
 		-- (a controller's stick scrolls the lines too, whichever button is chosen)
-		pad = { wheel = function(delta)
-			if delta > 0 then window.list:ScrollUp() else window.list:ScrollDown() end
-			return true
-		end },
+		pad = { wheel = function(delta) return window.list:Wheel(delta) end },
 		Build = function(self)
 			local m = self.margin
 			self.title:SetPoint("RIGHT", self, "RIGHT", -(m + 60), 0)
 			-- The words to find, the count, the older and the newer.
 			self.newer = Skin.GlyphButton(self, "down", 14, function()
-				return { L.SEARCH_NEWER, (U.UsingPad and U.UsingPad()) and L.SEARCH_NEWER_DESC_PAD or L.SEARCH_NEWER_DESC }
+				return { L.SEARCH_NEWER, U.UsingPad() and L.SEARCH_NEWER_DESC_PAD or L.SEARCH_NEWER_DESC }
 			end, function() Step(1) end)
 			self.older = Skin.GlyphButton(self, "up", 14, function()
-				return { L.SEARCH_OLDER, (U.UsingPad and U.UsingPad()) and L.SEARCH_OLDER_DESC_PAD or L.SEARCH_OLDER_DESC }
+				return { L.SEARCH_OLDER, U.UsingPad() and L.SEARCH_OLDER_DESC_PAD or L.SEARCH_OLDER_DESC }
 			end, function() Step(-1) end)
 			self.input = Skin.CreateInput(self, "WandererChatSearchInput", QUERY_MOST, {
 				hint = L.SEARCH_HINT,
@@ -146,26 +137,22 @@ local function Make()
 			else
 				self.input:SetPoint("TOPLEFT", self.title, "BOTTOMLEFT", 0, -10)
 			end
+			-- (room for the count at its longest, in every language)
+			self.count = Skin.Chip(self)
+			self.count:Set(L.SEARCH_NONE, "grey")
+			local room = self.count:GetWidth()
+			self.count:Set(("%d / %d"):format(MOST, MOST), "gold")
+			room = math.ceil(math.max(room, self.count:GetWidth()))
+			self.count:Set(nil)
 			-- (the game look: the "?", the cog and the cross are on this line, at the right: the count stops before them)
-			self.input:SetPoint("RIGHT", self, "RIGHT", -(m + 130 + (game and 66 or 0)), 0)
+			self.input:SetPoint("RIGHT", self, "RIGHT", -(m + 54 + room + (game and 66 or 0)), 0)
 			self.older:SetPoint("LEFT", self.input, "RIGHT", 6, 0)
 			self.newer:SetPoint("LEFT", self.older, "RIGHT", 2, 0)
-			self.count = Skin.Chip(self)
 			self.count:SetPoint("LEFT", self.newer, "RIGHT", 6, 0)
 			-- The lines, as in the chat, plain (the wheel scrolls); they take all the room the window gives.
-			local list = CreateFrame("ScrollingMessageFrame", nil, self)
+			local list = ns.LineList(self, MOST, L.SEARCH_EMPTY)
 			list:SetPoint("TOPLEFT", self.input, "BOTTOMLEFT", 0, -10)
 			list:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -m, m + 32)
-			list:SetFontObject(Skin.FontFor("ChatFontNormal"))
-			list:SetJustifyH("LEFT")
-			list:SetFading(false)
-			list:SetMaxLines(MOST)
-			list:EnableMouseWheel(true)
-			list:SetScript("OnMouseWheel", function(frame, delta) if delta > 0 then frame:ScrollUp() else frame:ScrollDown() end end)
-			self.list = list
-			self.empty = Skin.Text(self, "GameTooltipText", "muted")
-			self.empty:SetPoint("CENTER", list, "CENTER")
-			self.empty:SetText(L.SEARCH_EMPTY)
 			-- At its foot: the same lines in the copy window.
 			self.copy = Skin.SmallButton(self, L.QUIET_COPY, function() W.CopyChat(source) end, L.CHAT_COPY_BUTTON_TIP)
 			self.copy:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -m, m)
@@ -187,7 +174,7 @@ function ns.OpenSearch(frame)
 	Read(source)
 	window:Open()
 	-- (with a controller nothing is typed: the field is not taken)
-	if not (U.UsingPad and U.UsingPad()) then
+	if not U.UsingPad() then
 		window.input:SetFocus()
 		window.input:HighlightText()
 	end

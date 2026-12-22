@@ -59,9 +59,8 @@ end
 
 -- The chat's color of a kind of line (yours, when you changed it).
 local function ColorOf(kind)
-	local info = type(_G.ChatTypeInfo) == "table" and _G.ChatTypeInfo[kind]
-	local r, g, b = info and Clean(info.r), info and Clean(info.g), info and Clean(info.b)
-	if type(r) == "number" and type(g) == "number" and type(b) == "number" then return r, g, b end
+	local r, g, b = ns.ChatColor(kind)
+	if r then return r, g, b end
 	return WORDS[1], WORDS[2], WORDS[3]
 end
 
@@ -83,7 +82,7 @@ end
 
 -- The tooltips' font (its size: the chat's lines', below).
 local function Font()
-	local object = Skin.FontFor and Skin.FontFor("GameTooltipText")
+	local object = Skin.FontFor("GameTooltipText")
 	return type(object) == "table" and object.GetFont and object or nil
 end
 
@@ -121,8 +120,8 @@ local function Make(holder)
 	-- (the bubble's own points are never touched: the game lays its bubbles out again each frame)
 	plate:SetPoint("TOPLEFT", holder, "TOPLEFT", INSET, -INSET)
 	plate:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -INSET, INSET)
-	state.skin = Skin.Attach and Skin.Attach(plate)
-	if state.skin then state.skin.minOpacity = rawget(Skin, "TOOLTIP_MIN_OPACITY") or state.skin.minOpacity end
+	state.skin = Skin.Attach(plate)
+	if state.skin then state.skin.minOpacity = Skin.TOOLTIP_MIN_OPACITY end
 	state.plate = plate
 	-- (what the game had: to give back)
 	local string = holder.String

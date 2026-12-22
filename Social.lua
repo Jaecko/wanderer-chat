@@ -28,7 +28,7 @@ local LINES_KEPT = 300 -- chat lines remembered (to quote one, to know whose it 
 local MET_KEPT = 400 -- players met kept this session
 local QUOTE_MOST = 180 -- letters of a quoted line (the chat's line holds 255)
 local NOTE_MOST = 120
-local FRESH = 120 -- seconds: a player met this lately needs no "seen ... ago"
+ns.FRESH = 120 -- seconds: a player met this lately needs no "seen ... ago"
 local MENU_TAGS = { "MENU_UNIT_FRIEND" } -- the game's menu of a name in the chat (UnitPopup's "FRIEND")
 
 local NOTE_ICON = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up"
@@ -90,27 +90,35 @@ end
 local function Friends(name) return C_FriendList and C_FriendList[name] or _G[name] end
 ns.FriendList = Friends
 
-local function NoteKey(info) return info.guid or info.name end
-
 local function Notes()
 	local db = ns.DB()
 	db.notes = type(db.notes) == "table" and db.notes or {}
-	return db.notes
+	-- (name -> guid of the notes kept by guid: found again when the game gives no guid)
+	db.noteGuids = type(db.noteGuids) == "table" and db.noteGuids or {}
+	return db.notes, db.noteGuids
 end
 
 -- Your note on someone (by their guid when known, else their name), nil when none.
 function ns.PlayerNote(info)
-	local notes = Notes()
-	return (info.guid and notes[info.guid]) or notes[info.name]
+	local notes, guids = Notes()
+	local guid = info.guid or (info.name and guids[info.name])
+	return (guid and notes[guid]) or notes[info.name]
 end
 
+-- (text nil or empty: no note; false: nobody named)
 function ns.SetPlayerNote(info, text)
-	local notes = Notes()
-	text = text and strtrim(text) or ""
+	if not (info.name or info.guid) then return false end
+	local notes, guids = Notes()
+	text = type(text) == "string" and strtrim(text) or ""
 	if text == "" then text = nil end
 	-- (kept by guid when known: two players may share a first name)
-	if info.guid then notes[info.name] = nil end
-	notes[NoteKey(info)] = text
+	local guid = info.guid or guids[info.name]
+	if guid and info.name then
+		notes[info.name] = nil
+		guids[info.name] = text and guid or nil
+	end
+	notes[guid or info.name] = text
+	return true
 end
 
 -- Everything known of someone named so in the chat (name: as the link gives it; guid: the line's, if any).
@@ -173,13 +181,11 @@ function ns.PersonInfo(full, guid)
 		if not info.zone and seen.zone then info.zone, info.seenAt = seen.zone, seen.at end
 	end
 	-- One of your own characters (the ledger).
-	if W.Characters then
-		for _, character in ipairs(W.Characters(true)) do
-			if character.name == short then
-				info.mine = true
-				Fill("level", character.level)
-				Fill("class", character.class)
-			end
+	for _, character in ipairs(W.Characters(true)) do
+		if character.name == short then
+			info.mine = true
+			Fill("level", character.level)
+			Fill("class", character.class)
 		end
 	end
 	if not info.className and info.class and LOCALIZED_CLASS_NAMES_MALE then info.className = LOCALIZED_CLASS_NAMES_MALE[info.class] end
@@ -196,9 +202,9 @@ local function Start(full, chatType)
 end
 local function Prefill(text) ns.OpenChatLine(text) end -- (sent only by your own Enter)
 
--- The greeting of the hour (the greet cards' own words), the reply, the quote: { full, name, chatType, lineID }.
+-- The greeting of the hour, the reply, the quote: { full, name, chatType, lineID }.
 function ns.GreetPerson(who)
-	Prefill(Start(who.full, who.chatType) .. ns.Saying("greet", { who.name }))
+	Prefill(Start(who.full, who.chatType) .. ns.Saying(who.name))
 end
 function ns.ReplyPerson(who)
 	local slash = ns.SLASH[who.chatType or ""]
@@ -242,7 +248,7 @@ local function Card()
 	if card then return card end
 	-- (a card at the mouse, read over the chat and every window: drawn as a tooltip, nearly solid)
 	card = Skin.CreateWindow("WandererChatNameCard", "TOOLTIP")
-	if Skin.PadWindow then Skin.PadWindow(card) end
+	Skin.PadWindow(card)
 	local cardSkin = Skin.Get(card)
 	if cardSkin then
 		cardSkin.minOpacity = 0.97
@@ -254,7 +260,7 @@ local function Card()
 	card.margin = m
 	card.kicker = Skin.CreateKicker(card)
 	-- (the game look: the game's small gold title, written as it is, and its own divider and hover below)
-	card.game = rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows()
+	card.game = Skin.GameWindows()
 	if card.game and _G.GameFontNormalSmall then card.kicker:SetFontObject(Skin.FontFor("GameFontNormalSmall")) end
 	card.kicker:SetPoint("TOPLEFT", card, "TOPLEFT", m, -m)
 	card.chips = { Skin.Chip(card), Skin.Chip(card) }
@@ -271,6 +277,9 @@ local function Card()
 		if row.SetWordWrap then row:SetWordWrap(false) end
 		card.rows[index] = row
 	end
+	-- (the guild, the rank and the main of an alt together are long: two lines)
+	if card.rows[3].SetWordWrap then card.rows[3]:SetWordWrap(true) end
+	card.rows[3]:SetMaxLines(2)
 	card.rule = Skin.Rule(card, false, 0.14)
 	if card.game then Skin.GameAtlas(card.rule, "Options_HorizontalDivider") end
 	-- Your note: its sign and its words (or an invitation to write one), a click to change it.
@@ -286,14 +295,14 @@ local function Card()
 	if card.note.text.SetWordWrap then card.note.text:SetWordWrap(false) end
 	local hover = card.note:CreateTexture(nil, "HIGHLIGHT")
 	hover:SetAllPoints()
-	if card.game then Skin.HoverTint(hover) else hover:SetColorTexture(1, 1, 1, Skin.HOVER or 0.05) end
+	Skin.HoverTint(hover)
 	card.note:SetScript("OnClick", function() Skin.Play("click") EditNote() end)
-	Skin.Tooltip(card.note, function() return { L.CARD_NOTE, { (U.UsingPad and U.UsingPad()) and L.CARD_NOTE_DESC_PAD or L.CARD_NOTE_DESC, Skin.COLORS.text[1], Skin.COLORS.text[2], Skin.COLORS.text[3] } } end, "ANCHOR_BOTTOM")
+	Skin.Tooltip(card.note, function() return { L.CARD_NOTE, { U.UsingPad() and L.CARD_NOTE_DESC_PAD or L.CARD_NOTE_DESC, Skin.RGB("text") } } end, "ANCHOR_BOTTOM")
 	-- A right click on the card: your note.
 	card:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then EditNote() end end)
 	-- Kept while the mouse is on its name or on it, or the controller in it; a moment more after.
 	card:SetScript("OnUpdate", function(self, elapsed)
-		if overLink or self:IsMouseOver() or (Skin.PadHolds and Skin.PadHolds(self)) then
+		if overLink or self:IsMouseOver() or Skin.PadHolds(self) then
 			self.away = 0
 			return
 		end
@@ -329,7 +338,7 @@ function ns.PersonLines(info, opts)
 		where[#where + 1] = info.away < 3600 and L.CARD_LAST_ONLINE_HOUR or L.CARD_LAST_ONLINE:format(U.Ago(info.away))
 	elseif info.online == false then
 		where[#where + 1] = Skin.Colorize(L.MESSAGES_OFFLINE, "muted")
-	elseif info.seenAt and time() - info.seenAt > FRESH then
+	elseif info.seenAt and time() - info.seenAt > ns.FRESH then
 		where[#where + 1] = L.MESSAGES_SEEN:format(U.Ago(time() - info.seenAt))
 	end
 	local guild = info.guild and ("<" .. info.guild .. ">") or nil
@@ -369,13 +378,22 @@ local function Fill(who)
 	if info.friend then chips[#chips + 1] = { L.RELATION_FRIEND, "blue" } end
 	if info.group and (info.guildmate or info.mine) then chips[#chips + 1] = { L.CARD_GROUP_CHIP, "green" } end
 	for index, chip in ipairs(card.chips) do chip:Set(chips[index] and chips[index][1], chips[index] and chips[index][2]) end
+	-- (as wide as its longest line, within reason; the lines not known hidden, whoever the card was for before)
+	local words, width = Rows(info), math.max(WIDTH, U.Measure(card.name, "GetStringWidth", 0) + m * 2 + 60)
+	for index, row in ipairs(card.rows) do
+		row:SetShown(words[index] ~= nil)
+		if words[index] then
+			row:SetText(words[index])
+			width = math.max(width, U.Measure(row, "GetStringWidth", 0) + m * 2)
+		end
+	end
+	width = math.min(width, math.floor((WIDTH + 120) * math.max(1, Skin.TextScale()) + 0.5))
+	card:SetWidth(width)
+	card.rows[3]:SetWidth(width - m * 2) -- (its height told at once, whichever its lines)
 	-- The lines, under the name.
 	local y = m + U.Measure(card.kicker, "GetStringHeight", 10) + 4 + U.Measure(card.name, "GetStringHeight", 16) + 6
-	for index, text in ipairs(Rows(info)) do
-		local row = card.rows[index]
-		row:SetShown(text ~= nil)
-		if text then
-			row:SetText(text)
+	for _, row in ipairs(card.rows) do
+		if row:IsShown() then
 			At(row, y)
 			y = y + U.Measure(row, "GetStringHeight", 12) + 3
 		end
@@ -389,22 +407,15 @@ local function Fill(who)
 	card.note.text:SetTextColor(unpack(Skin.COLORS[info.note and "soft" or "muted"]))
 	card.note.icon:SetAlpha(info.note and 1 or 0.6)
 	y = y + NOTE_HEIGHT
-	-- (as wide as its longest line, within reason)
-	local width = WIDTH
-	for _, row in ipairs(card.rows) do
-		if row:IsShown() then width = math.max(width, U.Measure(row, "GetStringWidth", 0) + m * 2) end
-	end
-	width = math.min(math.max(width, U.Measure(card.name, "GetStringWidth", 0) + m * 2 + 60), WIDTH + 120)
-	card:SetSize(width, y + m)
+	card:SetHeight(y + m)
 	Skin.Get(card):Layout()
 end
 
 -- Beside the mouse, above it and to its right (the chat is low on the screen; the screen's edges hold it in).
--- Under a controller: beside the chosen element (the kit's own point, when it has one).
+-- Under a controller: beside the chosen element (the kit's own point).
 local function Place()
 	card:SetScale(Skin.FitScale(card))
-	local x, y
-	if Skin.CursorPoint then x, y = Skin.CursorPoint() else x, y = GetCursorPosition() end
+	local x, y = Skin.CursorPoint()
 	local scale = card:GetEffectiveScale()
 	if not (x and y and scale and scale > 0) then return end
 	card:ClearAllPoints()
@@ -493,8 +504,7 @@ function ns.WatchNames(frame)
 end
 
 local function WatchChatFrames()
-	for index = 1, NUM_CHAT_WINDOWS or 10 do ns.WatchNames(_G["ChatFrame" .. index]) end
-	for _, name in ipairs(type(CHAT_FRAMES) == "table" and CHAT_FRAMES or {}) do ns.WatchNames(_G[name]) end
+	for _, window in ipairs(ns.ChatWindows()) do ns.WatchNames(window.frame) end
 end
 
 -- The game's menu of a name in the chat -------------------------------------------------------------------------------

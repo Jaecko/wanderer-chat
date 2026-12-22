@@ -19,12 +19,10 @@ local W = Wanderer
 local U = W and W.Util
 local Skin = W and W.Skin
 local Safe, Clean = U and U.Safe, U and U.Clean
--- (folded on both sides: accents and capitals aside, "foret" finds "Forêt")
-local Fold = U and (U.Fold or U.Upper)
 
 local WIDTH, HEIGHT = 620, 360
 local MIN_WIDTH, MIN_HEIGHT, MAX_WIDTH, MAX_HEIGHT = 540, 330, 1100, 900 -- resized by its corner
-local LIST_WIDTH = 208 -- a whole name fits (twelve letters, the game's longest)
+local LIST_WIDTH = 208 -- a whole name fits (twelve letters, the game's longest); the scroll bar beside
 local ROW_HEIGHT, ROW_PADDING = 40, 12 -- the name, then a quiet line under it; the room around them
 local INFO_LINES = 3 -- room kept under the conversation's name for who they are
 local MAX_LINES = 200 -- kept per person
@@ -45,6 +43,7 @@ local RACE_ICONS = { Scourge = "undead", NightElf = "nightelf", BloodElf = "bloo
 	DarkIronDwarf = "darkirondwarf", MagharOrc = "magharorc", Nightborne = "nightborne" }
 local rows = {}
 local current -- key of the conversation shown
+local reveal -- the one just opened: its row brought into view at the next drawing of the list, once
 local session = {} -- Battle.net conversations (not saved)
 
 -- Data -----------------------------------------------------------------------------------
@@ -88,12 +87,14 @@ local function Trim(keep)
 	for index, conversation in ipairs(all) do
 		if conversation.key == keep then table.insert(all, 1, table.remove(all, index)) break end
 	end
+	-- (the one on screen is being read: kept)
+	local reading = window and window:IsShown() and current
 	local gone = 0
 	for index = MAX_PEOPLE + 1, #all do
 		local key = all[index].key
 		-- (a pinned conversation, or one with something unread, is kept; past twice the limit, a burst of strangers,
 		-- the oldest unread go too: the saved list never grows without end)
-		if not all[index].talk.pinned and ((all[index].talk.unread or 0) <= 0 or index > MAX_PEOPLE * 2) then
+		if not all[index].talk.pinned and key ~= reading and ((all[index].talk.unread or 0) <= 0 or index > MAX_PEOPLE * 2) then
 			if IsBattleNet(key) then session[key] = nil else Store()[key] = nil end
 			gone = gone + 1
 		end
@@ -135,26 +136,7 @@ local function Launchers()
 	W.RefreshLaunchers()
 end
 
--- Times, as the player's game writes them ---------------------------------------------------
--- The hour in the game's clock (12 or 24 hours, as chosen), the day in the client's order.
-
 local function Today(t) return date("%Y%m%d") == date("%Y%m%d", t) end
-
-local function Hour(t)
-	if _G.GameTime_GetFormattedTime then
-		local ok, text = pcall(_G.GameTime_GetFormattedTime, tonumber(date("%H", t)), tonumber(date("%M", t)), true)
-		if ok and type(text) == "string" then return text end
-	end
-	return date("%H:%M", t)
-end
-
-local function Day(t)
-	if _G.FormatShortDate then
-		local ok, text = pcall(_G.FormatShortDate, tonumber(date("%d", t)), tonumber(date("%m", t)))
-		if ok and type(text) == "string" then return text end
-	end
-	return date("%d/%m", t)
-end
 
 -- Portraits ---------------------------------------------------------------------------------
 -- The real one when the person is around (target, group, nearby with a
@@ -204,12 +186,6 @@ local function Portrait(owner, size)
 	return texture
 end
 
--- The first letter of a name (a letter of any language), in capitals.
-local function Initial(name)
-	local first = type(name) == "string" and name:match("^[%z\1-\127\194-\244][\128-\191]*") or nil
-	return first and U.Upper(first) or "?"
-end
-
 local function ShowPortrait(texture, talk)
 	local real = talk and SetPortrait(texture, talk) or false
 	if talk and not real then
@@ -218,7 +194,7 @@ local function ShowPortrait(texture, talk)
 	end
 	texture:SetShown(talk ~= nil)
 	texture.ring:SetShown(talk ~= nil and texture.ringShown or false)
-	texture.initial:SetText(Initial(talk and talk.name))
+	texture.initial:SetText(U.Initial(talk and talk.name))
 	texture.initial:SetShown(talk ~= nil and not real)
 end
 
@@ -240,7 +216,7 @@ local function SameName(name, key, short)
 	return name == key or (Ambiguate and Safe(Ambiguate, name, "short")) == short
 end
 
-local KNOWN = { "level", "class", "className", "raceName", "zone", "guild", "rank", "away" }
+local KNOWN = { "level", "class", "className", "raceName", "zone", "guild", "rank" }
 local function Learn(talk, key)
 	if IsBattleNet(key) then return end
 	if talk.seen then talk.seenAt, talk.seen = talk.seenAt or talk.seen, nil end -- (its older name)
@@ -248,8 +224,13 @@ local function Learn(talk, key)
 	for _, field in ipairs(KNOWN) do
 		if known[field] ~= nil then talk[field] = known[field] end
 	end
-	talk.friend = known.friend or nil
-	if known.online ~= nil then talk.online = known.online end
+	talk.friend, talk.away = known.friend or nil, known.away
+	-- (nobody tells for a stranger: seen online is true for a moment only, "seen ... ago" then)
+	if known.online ~= nil then
+		talk.online = known.online
+	elseif talk.online and time() - (talk.seenAt or 0) > ns.FRESH then
+		talk.online = nil
+	end
 	if known.online then talk.seenAt = time() elseif known.seenAt then talk.seenAt = known.seenAt end
 	-- Near you now (a nameplate, your target): here, and online.
 	local unit = talk.guid and U.UnitOf(talk.guid)
@@ -385,7 +366,7 @@ function ns.PersonRows(who)
 	local actions = {}
 	PersonActions(actions, who.full, { name = who.name })
 	if actions[1] and ns.OpenNameCard then
-		actions[1] = { text = L.MESSAGES_WHO, glyph = "chevron", onClick = function() ns.OpenNameCard(who) end }
+		actions[1] = { text = L.LINES_KNOWN, glyph = "chevron", onClick = function() ns.OpenNameCard(who) end }
 	end
 	return actions
 end
@@ -474,9 +455,10 @@ local function Bubble()
 	if bubble then return bubble end
 	bubble = CreateFrame("Frame", nil, thread.content, BackdropTemplateMixin and "BackdropTemplate" or nil)
 	if bubble.SetBackdrop then bubble:SetBackdrop(BUBBLE_BACKDROP) end
-	bubble.text = bubble:CreateFontString(nil, "OVERLAY", "ChatFontNormal")
+	bubble.text = Skin.CreateText(bubble, "ChatFontNormal")
 	bubble.text:SetJustifyH("LEFT")
 	if bubble.text.SetWordWrap then bubble.text:SetWordWrap(true) end
+	if bubble.text.SetNonSpaceWrap then bubble.text:SetNonSpaceWrap(true) end -- (a long web address)
 	bubble.text:SetPoint("TOPLEFT", bubble, "TOPLEFT", BUBBLE_PAD_X, -BUBBLE_PAD_Y)
 	-- Item and quest links stay clickable; the hour shows under the mouse.
 	if bubble.SetHyperlinksEnabled then pcall(bubble.SetHyperlinksEnabled, bubble, true) end
@@ -494,7 +476,7 @@ local function Bubble()
 		if not self.entry then return end
 		local t = self.entry.t or time()
 		local soft = Skin.COLORS.soft
-		Skin.ShowTip(self, { { Day(t) .. " " .. Hour(t), soft[1], soft[2], soft[3] } }, self.entry.me and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
+		Skin.ShowTip(self, { { U.ShortDate(t) .. " " .. U.Hour(t), soft[1], soft[2], soft[3] } }, self.entry.me and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
 	end)
 	bubble:SetScript("OnLeave", function(self) Skin.HideTip(self) end)
 	bubbles[used.bubbles] = bubble
@@ -529,6 +511,15 @@ local function Line(words, role, gap)
 	return stamp
 end
 
+-- The thread taken there, within what there is to see, its bar with it.
+local function ScrollThread(value)
+	local shown = thread:GetHeight() or 0
+	value = math.max(0, math.min(value, used.height - shown))
+	thread:SetVerticalScroll(value)
+	thread.bar:Set(used.height, shown, value)
+end
+local function ScrollToEnd() ScrollThread(used.height) end
+
 local function ClearThread()
 	for index = 1, used.bubbles do bubbles[index]:Hide() bubbles[index].entry = nil end
 	for index = 1, used.stamps do stamps[index]:Hide() end
@@ -537,21 +528,16 @@ local function ClearThread()
 	lastShown = nil
 	if window.emptyThread then window.emptyThread:Hide() end
 	thread.content:SetHeight(1)
-	thread:SetVerticalScroll(0)
+	ScrollThread(0)
 end
 
-local function ScrollToEnd()
-	local range = math.max(0, used.height - (thread:GetHeight() or 0))
-	thread:SetVerticalScroll(range)
-end
-
--- One message as a bubble, under the others.
+-- One message as a bubble, under the others (secretText: words the game hides, shown as they are, never tested).
 local function AddBubble(entry, secretText)
 	local width = ThreadWidth()
 	local t = entry.t or time()
 	-- The hour, between moments apart (and before the first one).
 	if not lastShown or t - (lastShown.t or 0) > APART then
-		Line(Today(t) and Hour(t) or Day(t) .. " " .. Hour(t), "muted", lastShown and OTHER_GAP or 2)
+		Line(Today(t) and U.Hour(t) or U.ShortDate(t) .. " " .. U.Hour(t), "muted", lastShown and OTHER_GAP or 2)
 		lastShown = nil
 	end
 	-- What the game answered for them (away, busy, not online): a quiet line, no bubble.
@@ -584,9 +570,14 @@ local function AddBubble(entry, secretText)
 	text:SetTextColor(color[1], color[2], color[3])
 	local most = math.floor(width * BUBBLE_SHARE) - BUBBLE_PAD_X * 2
 	text:SetWidth(most)
-	local words = secretText or entry.text or (entry.fight and L.MESSAGES_IN_FIGHT) or ""
-	-- (a web address said to you: a link, ready to copy, as in the chat)
-	if not secretText and entry.text and ns.Linkify and ns.On("links") then words = ns.Linkify(words) end
+	local words
+	if U.IsSecret(secretText) then
+		words = secretText
+	else
+		words = entry.text or (entry.fight and L.MESSAGES_IN_FIGHT) or ""
+		-- (a web address said to you: a link, ready to copy, as in the chat)
+		if entry.text and ns.On("links") then words = ns.Linkify(words) end
+	end
 	-- (the message the search found: its edge in gold, the thread taken to it)
 	if entry == matched and bubble.SetBackdropBorderColor then
 		local gold = Skin.COLORS.gold
@@ -623,7 +614,7 @@ local THREAD_GAP, HINT_ROOM = 8, 20
 local function PadHint()
 	local hint = window and window.padHint
 	if not hint then return end
-	local shown = current ~= nil and (U.UsingPad and U.UsingPad()) and true or false
+	local shown = current ~= nil and U.UsingPad()
 	if hint:IsShown() == shown and thread.hintRoom == shown then return end
 	-- (the reading position kept: back to the last message only when it was there already)
 	local before = math.max(0, used.height - (thread:GetHeight() or 0))
@@ -631,14 +622,7 @@ local function PadHint()
 	hint:SetShown(shown)
 	thread.hintRoom = shown
 	thread:SetPoint("BOTTOMRIGHT", input, "TOPRIGHT", 0, shown and HINT_ROOM or THREAD_GAP)
-	local function Settle()
-		local range = math.max(0, used.height - (thread:GetHeight() or 0))
-		if atEnd then
-			thread:SetVerticalScroll(range)
-		elseif (thread:GetVerticalScroll() or 0) > range then
-			thread:SetVerticalScroll(range)
-		end
-	end
+	local function Settle() ScrollThread(atEnd and used.height or thread:GetVerticalScroll() or 0) end
 	Settle()
 	-- (and again once the game has laid the shorter or taller thread out, unless redrawn meanwhile)
 	local draws = thread.draws
@@ -647,8 +631,20 @@ local function PadHint()
 	end
 end
 
+-- The name over the conversation: a smaller letter when it is long, longer still, whole in its tooltip. (Nobody shown:
+-- no portrait, the title where it stands.)
+local function SetHeader(name)
+	header:SetPoint("TOPLEFT", portrait, current and "TOPRIGHT" or "TOPLEFT", current and 12 or 0, -3)
+	for _, font in ipairs({ "GameTooltipHeaderText", "GameTooltipText" }) do
+		if header.SetFontObject then header:SetFontObject(Skin.FontFor(font)) end
+		header:SetText(name)
+		window.headerCut = U.Measure(header, "GetStringWidth", 0) > (header:GetWidth() or 0)
+		if not window.headerCut then return end
+	end
+end
+
 local function ShowConversation(key)
-	current = key
+	current, reveal = key, key
 	PadHint()
 	local talk = Conversation(key)
 	-- (its draft back in the line, as left: the line untouched when it holds it already)
@@ -666,11 +662,11 @@ local function ShowConversation(key)
 		end
 	end
 	-- (a search going: the newest of its messages found here)
-	local query = window.search and Fold(strtrim(window.search:GetText() or "")) or ""
+	local query = U.Fold(strtrim(window.search:GetText() or ""))
 	if query ~= "" then
 		for index = #talk.lines, 1, -1 do
 			local entry = talk.lines[index]
-			if not entry.note and type(entry.text) == "string" and Fold(entry.text):find(query, 1, true) then
+			if not entry.note and type(entry.text) == "string" and U.Matches(U.PlainText(entry.text), query, true) then
 				matched = entry
 				break
 			end
@@ -679,15 +675,13 @@ local function ShowConversation(key)
 	talk.unread = 0
 	ClearThread()
 	for _, entry in ipairs(talk.lines) do AddBubble(entry) end
+	window.emptyThread:SetText(L.MESSAGES_EMPTY_THREAD)
 	window.emptyThread:SetShown(used.bubbles == 0 and used.stamps == 0)
 	-- Taken to what matters: the message found, else the first new one when the newest are further down than the
 	-- thread shows (else the end, as always).
 	local at = matchAt or newAt
-	if at then
-		local range = math.max(0, used.height - (thread:GetHeight() or 0))
-		thread:SetVerticalScroll(math.min(range, math.max(0, at - 24)))
-	end
-	header:SetText(NameOf(talk, key))
+	if at then ScrollThread(at - 24) end
+	SetHeader(NameOf(talk, key))
 	Learn(talk, key)
 	info:SetText(InfoLine(talk, key))
 	person:SetShown(not IsBattleNet(key))
@@ -726,18 +720,16 @@ local function OpenMenu(owner, key)
 	return Skin.ActionCard(owner, { title = talk.name or key, rows = actions, atCursor = true })
 end
 
--- A tooltip beside its owner (by default at its right, level with it): never far
+-- A tooltip beside its owner (at its right, level with it): never far
 -- from what the mouse is on, never over the conversation's name.
-local function ShowTip(owner, lines, point, relative, x, y)
+local function ShowTip(owner, lines)
 	if not (lines and lines[1]) then return end
 	-- (the kit's tooltip: its first line white here, the others soft)
 	local soft, colored = Skin.COLORS.soft, {}
 	for index, line in ipairs(lines) do
 		colored[index] = index == 1 and { line, 1, 1, 1 } or { line, soft[1], soft[2], soft[3] }
 	end
-	if Skin.ShowTip(owner, colored, "ANCHOR_NONE") == false then return end
-	GameTooltip:ClearAllPoints()
-	GameTooltip:SetPoint(point or "LEFT", owner, relative or "RIGHT", x or 8, y or 0)
+	Skin.ShowTip(owner, colored, { "LEFT", "RIGHT", 8, 0 })
 end
 
 -- The kit's quiet "..." button, shown and hidden here (on the row shown, under the mouse); below: its tooltip
@@ -763,18 +755,18 @@ local NAME_ROOM = LIST_WIDTH - TEXT_LEFT - MORE_COLUMN - 4
 -- Its look, as it is now: shown, under the mouse, or neither.
 local function Paint(row)
 	local selected = row.key ~= nil and row.key == current
-	local hovered = (U.Hovered and U.Hovered(row) or row:IsMouseOver()) or (U.Hovered and U.Hovered(row.more) or row.more:IsMouseOver())
+	local hovered = U.Hovered(row) or U.Hovered(row.more)
 	-- (the game look: the game's own chosen and hover pictures, no gold edge of Wanderer's beside them)
-	local game = rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows()
+	local game = Skin.GameWindows()
 	if game and selected then
 		Skin.ChosenTint(row.background)
 	elseif game and hovered then
 		Skin.HoverTint(row.background)
 	elseif selected then
 		local gold = Skin.COLORS.gold
-		row.background:SetColorTexture(gold[1], gold[2], gold[3], (Skin.CHOSEN or 0.1) + (hovered and (Skin.HOVER or 0.05) or 0))
+		row.background:SetColorTexture(gold[1], gold[2], gold[3], Skin.CHOSEN + (hovered and Skin.HOVER or 0))
 	else
-		row.background:SetColorTexture(1, 1, 1, hovered and (Skin.HOVER or 0.05) or 0)
+		row.background:SetColorTexture(1, 1, 1, hovered and Skin.HOVER or 0)
 	end
 	row.edge:SetShown(selected and not game)
 	row.more:SetShown(selected or hovered)
@@ -812,7 +804,7 @@ local function Excerpt(talk)
 		return parts[1] and table.concat(parts, " ") or L.MESSAGES_NO_LINES
 	end
 	local t = entry.t or time()
-	local when = Today(t) and Hour(t) or Day(t)
+	local when = Today(t) and U.Hour(t) or U.ShortDate(t)
 	local words = entry.fight and L.MESSAGES_IN_FIGHT or type(entry.text) == "string" and entry.text:gsub("[\r\n]+", " ") or ""
 	if entry.me then words = L.MESSAGES_FROM_YOU:format(words) end
 	return when .. "  " .. words
@@ -850,11 +842,7 @@ local function RowFor(index)
 	row.unread:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -MORE_COLUMN - 4, 5)
 	row.pin = row:CreateTexture(nil, "ARTWORK")
 	row.pin:SetSize(12, 12)
-	local atlasOk, applied = false, false
-	if row.pin.SetAtlas then atlasOk, applied = pcall(row.pin.SetAtlas, row.pin, "PetJournal-FavoritesIcon") end
-	if not atlasOk or applied == false then
-		row.pin:SetTexture("Interface\\Common\\FavoritesIcon")
-	end
+	Skin.GlyphOn(row.pin, "star")
 	row.line = Skin.Text(row, "GameTooltipTextSmall", "muted")
 	row.line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", TEXT_LEFT, 7)
 	if row.line.SetWordWrap then row.line:SetWordWrap(false) end
@@ -872,6 +860,7 @@ local function RowFor(index)
 	row:HookScript("OnEnter", function(self)
 		if not self.key then return end
 		local talk = Conversation(self.key)
+		Learn(talk, self.key)
 		local lines = { NameOf(talk, self.key) }
 		for part in InfoLine(talk, self.key):gmatch("[^\n]+") do lines[#lines + 1] = part end
 		if lines[2] or self.cut then ShowTip(self, lines) end
@@ -908,18 +897,22 @@ local SEARCH_HEIGHT = 28 -- the search, then 8 pixels
 local function Matches(entry, query)
 	if query == "" then return true end
 	local name = (entry.talk.name or entry.key)
-	if type(name) == "string" and Fold(name):find(query, 1, true) then return true end
+	if type(name) == "string" and U.Matches(name, query, true) then return true end
 	for _, line in ipairs(entry.talk.lines or {}) do
-		if type(line.text) == "string" and Fold(line.text):find(query, 1, true) then return true end
+		if type(line.text) == "string" and U.Matches(U.PlainText(line.text), query, true) then return true end
 	end
 	return false
 end
 
 local listOffset = 0 -- people out of sight above, the list scrolled by the wheel
 
+function ns.HideMessages()
+	if window then window:Hide() end
+end
+
 function ns.RefreshMessages()
 	if not (window and window:IsShown()) then return end
-	local query = Fold(strtrim(window.search and window.search:GetText() or ""))
+	local query = U.Fold(strtrim(window.search:GetText() or ""))
 	local all = {}
 	for _, entry in ipairs(AllConversations()) do
 		if Matches(entry, query) then all[#all + 1] = entry end
@@ -931,16 +924,23 @@ function ns.RefreshMessages()
 		rowHeight = math.max(ROW_HEIGHT, math.ceil(U.Measure(rows[1].name, "GetStringHeight", 14) + U.Measure(rows[1].line, "GetStringHeight", 12)) + ROW_PADDING)
 	end
 	-- More people than the list's height: the wheel goes down the list (the first ones out of sight above).
-	local fit = math.max(1, math.floor(((list:GetHeight() or 0) - SEARCH_HEIGHT) / rowHeight))
+	-- (not laid out yet: all of them)
+	local room = (list:GetHeight() or 0) - SEARCH_HEIGHT
+	local fit = room >= rowHeight and math.floor(room / rowHeight) or #all
+	-- (the conversation just opened: its row in view)
+	for rank, entry in ipairs(all) do
+		if entry.key == reveal then listOffset = math.max(rank - fit, math.min(listOffset, rank - 1)) end
+	end
+	reveal = nil
 	listOffset = math.max(0, math.min(listOffset, #all - fit))
-	local last = (list:GetHeight() or 0) >= SEARCH_HEIGHT + rowHeight and listOffset + fit or #all
+	window.listBar:Set(#all, fit, listOffset)
 	for index in ipairs(all) do
 		local row = rows[index]
 		row:SetHeight(rowHeight)
 		row:ClearAllPoints()
 		row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -SEARCH_HEIGHT - (index - 1 - listOffset) * rowHeight)
-		row:SetPoint("RIGHT", list, "RIGHT", 0, 0)
-		row:SetShown(index > listOffset and index <= last) -- (whole rows only: none half under the foot)
+		row:SetPoint("RIGHT", list, "RIGHT", -Skin.SCROLL_WIDTH, 0)
+		row:SetShown(index > listOffset and index <= listOffset + fit) -- (whole rows only: none half under the foot)
 	end
 	for index = #all + 1, #rows do
 		rows[index].key = nil
@@ -951,11 +951,13 @@ function ns.RefreshMessages()
 	window.empty:SetText(query ~= "" and L.MESSAGES_NO_MATCH or L.MESSAGES_EMPTY)
 	window.empty:SetShown(not all[1])
 	if not current then
-		header:SetText(L.MESSAGES_TITLE)
+		SetHeader(L.MESSAGES_TITLE)
 		info:SetText("")
 		person:Hide()
 		ShowPortrait(portrait, nil)
 		ClearThread()
+		window.emptyThread:SetText(U.UsingPad() and L.MESSAGES_START_PAD or L.MESSAGES_START)
+		window.emptyThread:Show()
 		input:Hide()
 	end
 	PadHint()
@@ -965,7 +967,7 @@ end
 -- game's confirmation (it may come late, or not reach the addons at all).
 local function Echo(key, text)
 	local talk = Conversation(key)
-	local entry = { t = time(), me = true, from = talk.name, text = text, echo = GetTime() }
+	local entry = { t = time(), me = true, text = text, echo = GetTime() }
 	talk.lines[#talk.lines + 1] = entry
 	while #talk.lines > MAX_LINES do table.remove(talk.lines, 1) end
 	talk.last = time()
@@ -978,14 +980,14 @@ end
 local function IsCommand(text)
 	local word = text:match("^(/[^%s/]+)%s") or text:match("^(/[^%s/]+)$")
 	if not (word and word:find("^/[%w_\128-\255]+$")) then return false end
-	local upper = U.Upper and U.Upper(word) or word:upper()
+	local upper = U.Upper(word)
 	for _, known in ipairs({ _G.hash_ChatTypeInfoList, _G.hash_EmoteTokenList, _G.hash_SecureCmdList }) do
 		if type(known) == "table" and known[upper] ~= nil then return true end
 	end
 	-- (the declared commands: SLASH_<NAME><n> = "/word")
 	for key, value in pairs(_G) do
 		if type(value) == "string" and type(key) == "string" and key:sub(1, 6) == "SLASH_"
-			and (U.Upper and U.Upper(value) or value:upper()) == upper then
+			and U.Upper(value) == upper then
 			return true
 		end
 	end
@@ -1039,11 +1041,13 @@ end)
 local function CreateWindow()
 	-- Escape closes it like every window (Skin.Dress keeps it in UISpecialFrames); while writing, the first Escape
 	-- only leaves the answer line, as in the game's chat.
-	local margin = Skin.Margin() + 6
+	local margin = Skin.Margin() + 8
 	-- (the game look: the cross in the game's bar over the window, so the top and the right corner free: the people
 	-- and the person right under the bar, the "..." at the margin)
-	local game = rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows()
+	local game = Skin.GameWindows()
 	local top, corner = game and 8 or margin, game and margin or 36
+	-- What the window's width leaves to the conversation (each list keeps its bar's room at its right).
+	local function ThreadRoom(width) return width - margin * 2 - LIST_WIDTH - 16 - Skin.SCROLL_WIDTH * 2 end
 	local laid = {} -- the size the pieces were laid for
 
 	window = Skin.Window({
@@ -1059,7 +1063,7 @@ local function CreateWindow()
 				list = CreateFrame("Frame", nil, window)
 				list:SetPoint("TOPLEFT", window, "TOPLEFT", margin, -top)
 				list:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin)
-				list:SetWidth(LIST_WIDTH)
+				list:SetWidth(LIST_WIDTH + Skin.SCROLL_WIDTH)
 				if list.SetClipsChildren then list:SetClipsChildren(true) end -- a short window: the last people under the rest
 				local line = Skin.Rule(window, true, 0.2)
 				line:SetPoint("TOPLEFT", list, "TOPRIGHT", 6, 0)
@@ -1086,6 +1090,12 @@ local function CreateWindow()
 					listOffset = math.max(0, listOffset - delta)
 					ns.RefreshMessages()
 				end)
+				window.listBar = Skin.ScrollBar(list, function(offset)
+					listOffset = math.floor(offset + 0.5)
+					ns.RefreshMessages()
+				end)
+				window.listBar:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, -SEARCH_HEIGHT)
+				window.listBar:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", 0, 0)
 
 				-- The conversation, on the right.
 				portrait = Portrait(window, PORTRAIT)
@@ -1098,9 +1108,8 @@ local function CreateWindow()
 				window.cog = Skin.GlyphButton(window, "cog", 14, L.SETTINGS_COG, function() W.OpenOptions("ext:chat") end)
 				window.cog:SetPoint("RIGHT", window.options, "LEFT", -4, 0)
 				header = Skin.Text(window, "GameTooltipHeaderText", "gold")
-				header:SetPoint("TOPLEFT", portrait, "TOPRIGHT", 12, -3)
 				-- (the heading's "?" left of the cog: what the window does)
-				local help = Skin.Help and Skin.Help(window, L.MESSAGES_HELP, "HEADING")
+				local help = Skin.Help(window, L.MESSAGES_HELP, "HEADING")
 				header:SetPoint("RIGHT", window, "RIGHT", -corner - Skin.ROW_MORE - 26 - (help and 20 or 0), 0)
 				if header.SetWordWrap then header:SetWordWrap(false) end
 				-- Who they are, under the name.
@@ -1116,10 +1125,13 @@ local function CreateWindow()
 				person:SetPoint("BOTTOMRIGHT", info, "BOTTOMRIGHT")
 				person:RegisterForClicks("LeftButtonUp", "RightButtonUp") -- (both open its menu: no top button)
 				person:SetScript("OnClick", function(self) OpenMenu(self, current) end)
-				Skin.Tooltip(person, L.MESSAGES_PERSON_HINT, "ANCHOR_BOTTOM")
+				Skin.Tooltip(person, function()
+					if not (window.headerCut and current) then return L.MESSAGES_PERSON_HINT end
+					return { Conversation(current).name or current, L.MESSAGES_PERSON_HINT }
+				end, "ANCHOR_BOTTOM")
 				person:Hide()
 				window.options:SetFrameLevel(person:GetFrameLevel() + 2)
-				if window.cog then window.cog:SetFrameLevel(person:GetFrameLevel() + 2) end
+				window.cog:SetFrameLevel(person:GetFrameLevel() + 2)
 				-- (the answer line is for a keyboard only, on purpose: writing needs one, as in the game's own chat)
 				input = Skin.CreateInput(window, "WandererChatMessagesInput", 255)
 				-- (the server counts bytes, not letters: accents and links make a line longer than it looks; as the game's own line)
@@ -1170,13 +1182,15 @@ local function CreateWindow()
 				window.padHint:SetText(L.MESSAGES_PAD_SCROLL)
 				window.padHint:Hide()
 				-- Its width is known from the window's (the frame may not be laid out yet).
-				thread.width = window:GetWidth() - margin * 2 - LIST_WIDTH - 16
+				thread.width = ThreadRoom(window:GetWidth())
+				thread.bar = Skin.ScrollBar(window, ScrollThread)
+				thread.bar:SetPoint("TOPRIGHT", thread, "TOPRIGHT", 0, 0)
+				thread.bar:SetPoint("BOTTOMRIGHT", thread, "BOTTOMRIGHT", 0, 0)
 				-- An empty conversation says so, calmly, in its middle.
 				window.emptyThread = Skin.Text(window, "GameTooltipText", "muted")
 				window.emptyThread:SetPoint("LEFT", thread, "LEFT", 16, 0)
 				window.emptyThread:SetPoint("RIGHT", thread, "RIGHT", -16, 0)
 				window.emptyThread:SetJustifyH("CENTER")
-				window.emptyThread:SetText(L.MESSAGES_EMPTY_THREAD)
 				window.emptyThread:Hide()
 				thread.content = CreateFrame("Frame", nil, thread)
 				thread.content:SetSize(thread.width, 1)
@@ -1185,18 +1199,16 @@ local function CreateWindow()
 				thread:EnableMouse(true)
 				thread.padIgnored = true -- (a controller has no keyboard to write with: never a stop on its way)
 				thread:SetScript("OnMouseUp", function(_, button)
-					if button == "LeftButton" and current and input:IsShown() and not (U.UsingPad and U.UsingPad()) then input:SetFocus() end
+					if button == "LeftButton" and current and input:IsShown() and not U.UsingPad() then input:SetFocus() end
 				end)
 				thread:EnableMouseWheel(true)
 				thread:SetScript("OnMouseWheel", function(self, delta)
-					local range = math.max(0, used.height - (self:GetHeight() or 0))
-					local value = (self:GetVerticalScroll() or 0) - delta * SCROLL_STEP
-					self:SetVerticalScroll(math.min(range, math.max(0, value)))
+					ScrollThread((self:GetVerticalScroll() or 0) - delta * SCROLL_STEP)
 				end)
 		end,
 		-- The thread is as wide as the window leaves it; the bubbles follow (drawn again when the size settles).
 		Layout = function(_, width, height)
-			thread.width = width - margin * 2 - LIST_WIDTH - 16
+			thread.width = ThreadRoom(width)
 			thread.content:SetWidth(thread.width)
 			if laid.width ~= width or laid.height ~= height then
 				laid.width, laid.height = width, height
@@ -1210,6 +1222,7 @@ local function CreateWindow()
 	})
 
 	window:HookScript("OnShow", function()
+		listOffset = 0 -- (opened: the most recent first, else down to the one shown)
 		if current then ShowConversation(current) else ns.RefreshMessages() end
 	end)
 end
@@ -1224,7 +1237,7 @@ function ns.ToggleMessages(key, answer)
 	-- The chat itself off (or Wanderer): its page, where it is turned on (asked to turn the window on, it would
 	-- stay off, and be asked again).
 	if not ns.On() then
-		if W.OpenOptions then W.OpenOptions("ext:chat") end
+		W.OpenOptions("ext:chat")
 		return
 	end
 	-- The window off, it would never fill: asked to turn it on first (in every profile, as its option does).
@@ -1249,7 +1262,7 @@ function ns.ToggleMessages(key, answer)
 			window:Show()
 		end
 		-- (a reply is written with a keyboard: the controller keeps its own navigation)
-		if answer and input:IsShown() and not (U.UsingPad and U.UsingPad()) then input:SetFocus() end
+		if answer and input:IsShown() and not U.UsingPad() then input:SetFocus() end
 	else
 		-- (opened with messages waiting: on the newest of those conversations, not the one read last time)
 		if not window:IsShown() then
@@ -1324,7 +1337,7 @@ local function NoteFor(event, text, name)
 		words = type(format) == "string" and (format:format(who) .. said) or (who .. ": " .. said)
 	elseif event == "CHAT_MSG_SYSTEM" and type(text) == "string" then
 		-- (read once the game has its words)
-		notFound = notFound or (U.FormatPattern and U.FormatPattern(_G.ERR_CHAT_PLAYER_NOT_FOUND_S))
+		notFound = notFound or U.FormatPattern(_G.ERR_CHAT_PLAYER_NOT_FOUND_S)
 		if not notFound then return nil end
 		local missing = text:match(notFound)
 		key = missing and Existing(missing)
@@ -1409,7 +1422,7 @@ local function OnMessage(event, text, name, guid, bnID, lineID)
 			end
 		end
 	end
-	local entry = { t = time(), me = me or nil, from = talk.name }
+	local entry = { t = time(), me = me or nil }
 	local shown = current == key and window and window:IsShown()
 	-- A text the game keeps secret (in a fight) is shown but not kept: the chat
 	-- keeps that line (see Filter); a thread not on screen only says one came.
@@ -1435,7 +1448,8 @@ local function OnMessage(event, text, name, guid, bnID, lineID)
 	-- (the game also flashes its icon in the taskbar for a whisper the chat shows: for one only here, the same)
 	if not me and not U.IsSecret(text) and HiddenInChat() and _G.FlashClientIcon then Safe(_G.FlashClientIcon) end
 	if shown then
-		AddBubble(entry, not entry.text and text or nil)
+		-- (a hidden text is never tested, only handed over)
+		if U.IsSecret(text) then AddBubble(entry, text) else AddBubble(entry) end
 	elseif not me and not entry.fight then
 		talk.unread = (talk.unread or 0) + 1
 	end

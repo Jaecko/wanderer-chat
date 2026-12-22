@@ -13,7 +13,7 @@ local U = W and W.Util
 local Skin = W and W.Skin
 local Safe, Clean = U and U.Safe, U and U.Clean
 
-local WIDTH, ROWS, ROW_HEIGHT = 620, 11, 36
+local WIDTH, ROWS = 620, 11
 local ROWS_LEAST, ROWS_MOST = 5, 25 -- the lines the window holds at its least and its greatest
 local MOST = 300 -- lines read, the newest
 local LINKS_MOST = 6 -- links of one line told on its card
@@ -21,12 +21,11 @@ local WORDS_MOST = 255
 
 local window, area
 local rows = {}
+local rowHeight = 36 -- (two lines of words at their size, once the window is made)
 local fitted = ROWS -- the lines shown (as tall as the window)
 local lines = {} -- { text, r, g, b }, the oldest first
 local offset = 0 -- lines skipped from the newest
 local source -- the chat window read, nil for a list given
-
-local function Pad() return U.UsingPad and U.UsingPad() or false end
 
 -- Writing -----------------------------------------------------------------------------------------------------------
 
@@ -42,8 +41,8 @@ function ns.PadWrite(text)
 		kind = who and "WHISPER"
 	end
 	if not kind then return false end
-	local place = who and ns.Who(who) or _G[kind == "INSTANCE_CHAT" and "INSTANCE_CHAT" or kind] or kind
-	Skin.AskText(L.LINES_WRITE:format(place or who), rest or "", function(words)
+	local place = who and ns.Who(who) or _G[kind] or kind
+	Skin.AskText(L.LINES_WRITE:format(place), rest or "", function(words)
 		words = strtrim(words or "")
 		if words == "" then return end
 		local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
@@ -74,7 +73,7 @@ ns.LineLinks = Links -- (tests)
 local function LinkRow(entry, owner)
 	local kind = entry.link:match("^([^:]+)")
 	return { text = entry.text, glyph = "chevron", onClick = function()
-		if (kind ~= "item" and kind ~= "spell" and kind ~= "enchant") or not Skin.PadLinkRows then
+		if kind ~= "item" and kind ~= "spell" and kind ~= "enchant" then
 			return ns.ClickLink(entry.link, entry.text, "LeftButton", owner)
 		end
 		local choices = { { text = L.LINES_READ, glyph = "chevron", onClick = function() ns.ClickLink(entry.link, entry.text, "LeftButton", owner) end } }
@@ -124,6 +123,8 @@ local function Draw()
 		end
 	end
 	window.empty:SetShown(lines[1] == nil)
+	-- (counted from the oldest, the newest at the foot)
+	window.bar:Set(#lines, fitted, math.max(0, #lines - fitted - offset))
 end
 
 local function Scroll(delta)
@@ -132,15 +133,8 @@ local function Scroll(delta)
 end
 
 local function Read(frame)
-	wipe(lines)
-	if not (frame and frame.GetNumMessages and frame.GetMessageInfo) then return end
-	local count = Clean(Safe(frame.GetNumMessages, frame)) or 0
-	for index = math.max(1, count - MOST + 1), count do
-		local text, r, g, b = Safe(frame.GetMessageInfo, frame, index)
-		if type(text) == "string" and not U.IsSecret(text) then
-			lines[#lines + 1] = { text = ns.Unpainted and ns.Unpainted(text) or text, r = Clean(r), g = Clean(g), b = Clean(b) }
-		end
-	end
+	lines = U.ChatLines(frame, MOST)
+	for _, line in ipairs(lines) do line.text = ns.Unpainted(line.text) end
 end
 
 local function TabName(frame)
@@ -163,10 +157,10 @@ end
 
 local function NewRow(index)
 	local row = CreateFrame("Button", nil, area)
-	row:SetHeight(ROW_HEIGHT)
-	row:SetPoint("TOPLEFT", area, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
-	row:SetPoint("RIGHT", area, "RIGHT", 0, 0)
-	row.words = row:CreateFontString(nil, "OVERLAY", "ChatFontNormal")
+	row:SetHeight(rowHeight)
+	row:SetPoint("TOPLEFT", area, "TOPLEFT", 0, -(index - 1) * rowHeight)
+	row:SetPoint("RIGHT", area, "RIGHT", -Skin.SCROLL_WIDTH, 0)
+	row.words = Skin.CreateText(row, "ChatFontNormal")
 	row.words:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -3)
 	row.words:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 3)
 	row.words:SetJustifyH("LEFT")
@@ -175,7 +169,7 @@ local function NewRow(index)
 	if row.words.SetMaxLines then row.words:SetMaxLines(2) end
 	local hover = row:CreateTexture(nil, "HIGHLIGHT")
 	hover:SetAllPoints()
-	hover:SetColorTexture(1, 1, 1, Skin.HOVER or 0.05)
+	Skin.HoverTint(hover)
 	row:SetScript("OnClick", function(self)
 		if not self.line then return end
 		Skin.Play("click")
@@ -191,22 +185,30 @@ end
 
 local function Make()
 	local m = Skin.Margin() + 8
+	-- (the game look: the title in the game's bar, the lines just under the cog)
+	local head = Skin.GameWindows() and 14 or 46
+	rowHeight = math.max(rowHeight, 2 * Skin.LineHeight(Skin.FontFor("ChatFontNormal")) + 6)
 	window = Skin.Window({
 		name = "WandererChatLines", title = L.LINES_TITLE, settings = "ext:chat",
 		point = { "CENTER", UIParent, "CENTER", 0, 60 }, save = "chatLines", key = "chatLines",
 		-- (as many lines as the height holds: made as they are needed)
-		width = WIDTH, height = m + 46 + ROWS * ROW_HEIGHT + 40 + m, minWidth = 420, minHeight = m + 46 + ROWS_LEAST * ROW_HEIGHT + 40 + m,
-		maxWidth = 1100, maxHeight = m + 46 + ROWS_MOST * ROW_HEIGHT + 40 + m,
+		width = WIDTH, height = m + head + ROWS * rowHeight + 40 + m, minWidth = 420, minHeight = m + head + ROWS_LEAST * rowHeight + 40 + m,
+		maxWidth = 1100, maxHeight = m + head + ROWS_MOST * rowHeight + 40 + m,
 		Build = function(self)
 			area = CreateFrame("Frame", nil, self)
-			area:SetPoint("TOPLEFT", self, "TOPLEFT", self.margin, -(self.margin + 46))
+			area:SetPoint("TOPLEFT", self, "TOPLEFT", self.margin, -(self.margin + head))
 			area:SetPoint("RIGHT", self, "RIGHT", -self.margin, 0)
-			area:SetHeight(ROWS * ROW_HEIGHT)
+			area:SetHeight(ROWS * rowHeight)
 			area:EnableMouseWheel(true)
 			area:SetScript("OnMouseWheel", function(_, delta) Scroll(delta > 0 and 1 or -1) end)
+			self.bar = Skin.ScrollBar(self, function(above)
+				offset = #lines - fitted - math.floor(above + 0.5)
+				Draw()
+			end)
+			self.bar:SetPoint("TOPRIGHT", area, "TOPRIGHT", 0, 0)
+			self.bar:SetPoint("BOTTOMRIGHT", area, "BOTTOMRIGHT", 0, 0)
 			self.empty = Skin.Text(self, "GameTooltipText", "muted")
 			self.empty:SetPoint("CENTER", area, "CENTER")
-			self.empty:SetText(L.SEARCH_EMPTY)
 			self.tab = Skin.SmallButton(self, L.LINES_TAB, Tabs)
 			self.tab:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", self.margin, self.margin)
 			self.say = Skin.SmallButton(self, L.LINES_SAY, function(button)
@@ -227,8 +229,8 @@ local function Make()
 		end,
 		-- As many lines as the height holds (each made once, the newest at the foot).
 		Layout = function(self, _, height)
-			local fit = math.max(ROWS_LEAST, math.floor((height - self.margin * 2 - 46 - 40) / ROW_HEIGHT))
-			area:SetHeight(fit * ROW_HEIGHT)
+			local fit = math.max(ROWS_LEAST, math.floor((height - self.margin * 2 - head - 40) / rowHeight))
+			area:SetHeight(fit * rowHeight)
 			for index = #rows + 1, fit do rows[index] = NewRow(index) end
 			for index, row in ipairs(rows) do
 				row.padFirst = index == fit or nil -- (the newest line first)
@@ -254,6 +256,7 @@ function ns.OpenLines(frame)
 		Read(source)
 	end
 	window.tab:SetLabel(source and TabName(source) or L.QUIET_TITLE)
+	window.empty:SetText(source and L.SEARCH_EMPTY or L.QUIET_EMPTY)
 	offset = 0
 	window:Open()
 	Draw()
@@ -263,7 +266,7 @@ ns.LinesWindow = function() return window, rows end -- (tests)
 -- The button of another window of the chat's, shown with a controller only.
 function ns.LinesButton(parent, given)
 	local button = Skin.SmallButton(parent, L.LINES_CHOOSE, function() ns.OpenLines(given()) end)
-	local function Told() button:SetShown(Pad()) end
+	local function Told() button:SetShown(U.UsingPad()) end
 	parent:HookScript("OnShow", Told)
 	Told()
 	return button

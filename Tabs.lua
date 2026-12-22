@@ -59,11 +59,16 @@ local function PublicChannels()
 	return list
 end
 
--- Makes the chosen tabs; returns the names made and the names already there.
+-- Makes the chosen tabs (asked in a fight: when it ends); returns the names made and the names already there.
 function ns.CreateChatTabs()
 	local made, kept = {}, {}
 	local settings = ns.Settings()
-	if not settings or InCombatLockdown() or not FCF_OpenNewWindow then return made, kept end
+	if not settings or not FCF_OpenNewWindow then return made, kept end
+	if InCombatLockdown() then
+		U.AfterFight("chat tabs", ns.CreateChatTabs)
+		W.Print(L.MSG_CHAT_TABS_FIGHT)
+		return made, kept
+	end
 	for _, tab in ipairs(ns.CHAT_TABS) do
 		if settings[tab.key] then
 			local name = TabName(tab)

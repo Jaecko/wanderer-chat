@@ -24,12 +24,6 @@ local U = W and W.Util
 local Skin = W and W.Skin
 
 local KEPT = 32 -- sent messages kept, as many as the game remembers
--- The screen's own colors (the chat sits on the dark world, in either look of the windows).
-local function ScreenColors() return rawget(Skin, "SCREEN_COLORS") or Skin.COLORS end
-local function ScreenColorize(text, role)
-	local c = ScreenColors()[role] or ScreenColors().text
-	return U.Colorize(text, c[1], c[2], c[3])
-end
 local BUTTON_SIZE = 18
 local SEARCH_ICON = "Interface\\Common\\UI-Searchbox-Icon" -- (the game's own magnifier)
 local CHECK_EVERY = 0.1
@@ -40,11 +34,6 @@ local LOG_DIM = 0.7 -- the lines of before, a little dimmed
 local boxes = {} -- edit box -> true: watched
 local browsing = {} -- edit box -> { index, draft } while you go through your messages
 local buttons = {} -- chat frame -> its copy button
-
-local function Settings()
-	local settings = ns.Settings()
-	return settings and settings.enabled and settings or nil
-end
 
 local function EditBoxes()
 	local list = {}
@@ -62,8 +51,9 @@ local function History()
 	return db.history
 end
 
--- A message sent: remembered for the next session (never a secret one).
+-- A message sent: remembered for the next session (never a secret one), while the option is on.
 local function Remember(text)
+	if not ns.On("arrowHistory") then return end
 	if type(text) ~= "string" or text == "" or U.IsSecret(text) then return end
 	local history = History()
 	if history[#history] == text then return end
@@ -81,11 +71,6 @@ end
 
 local restoring = false -- the lines of before put back: not kept twice
 local logged = {} -- chat frame -> true: watched
-
-local function LogOn()
-	local settings = Settings()
-	return settings and settings.keepLog and true or false
-end
 
 -- Each window's key in the log: its tab's name ("General", "Guild"), a second tab of the same name told apart
 -- ("General#2"), a window with no name by its number. Read again when the tabs change. (No name known yet, at the
@@ -137,7 +122,7 @@ end
 ns.IsWhisperLine = IsWhisper -- (tests)
 
 local function Keep(_, index, text, r, g, b, id)
-	if restoring or not LogOn() or type(text) ~= "string" or U.IsSecret(text) or text == "" then return end
+	if restoring or not ns.On("keepLog") or type(text) ~= "string" or U.IsSecret(text) or text == "" then return end
 	-- (the quiet line, with its count and its link, means nothing after a reload)
 	if ns.QuietLine and ns.QuietLine(text) then return end
 	if IsWhisper(text, r, g, b, id) then return end
@@ -180,7 +165,7 @@ local function PutBack(log)
 					table.remove(lines, at)
 				end
 			end
-			if lines[1] then U.Safe(frame.AddMessage, frame, ScreenColorize(L.CHAT_LOG_BEFORE, "muted")) end
+			if lines[1] then U.Safe(frame.AddMessage, frame, Skin.ScreenColorize(L.CHAT_LOG_BEFORE, "muted")) end
 			for _, line in ipairs(lines) do
 				local r, g, b = tonumber(line[2]) or 1, tonumber(line[3]) or 1, tonumber(line[4]) or 1
 				U.Safe(frame.AddMessage, frame, line[1], r * LOG_DIM, g * LOG_DIM, b * LOG_DIM)
@@ -190,7 +175,7 @@ local function PutBack(log)
 end
 
 local function Restore()
-	if not LogOn() then return end
+	if not ns.On("keepLog") then return end
 	local log = Log()
 	KeyByName(log)
 	restoring = true
@@ -225,11 +210,6 @@ local LINK_EVENTS = { "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_EMOTE", "CHAT_M
 	"CHAT_MSG_INSTANCE_CHAT_LEADER", "CHAT_MSG_CHANNEL", "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM",
 	"CHAT_MSG_BN_WHISPER", "CHAT_MSG_BN_WHISPER_INFORM" }
 
-local function LinksOn()
-	local settings = Settings()
-	return settings and settings.links and true or false
-end
-
 -- Each word that is an address becomes a link (its last mark of punctuation stays outside).
 local function Linkify(text)
 	if type(text) ~= "string" or U.IsSecret(text) or text:find("|H", 1, true) then return text end
@@ -242,7 +222,7 @@ local function Linkify(text)
 		local from, to = text:find(address, at, true)
 		if from then
 			out[#out + 1] = text:sub(at, from - 1)
-			out[#out + 1] = ScreenColorize("|H" .. LINK .. address .. "|h[" .. address .. "]|h", "blue")
+			out[#out + 1] = Skin.ScreenColorize("|H" .. LINK .. address .. "|h[" .. address .. "]|h", "blue")
 			at = to + 1
 		end
 	end
@@ -252,7 +232,7 @@ end
 ns.Linkify = Linkify -- (tests)
 
 local function LinkFilter(_, _, message, ...)
-	if U.IsSecret(message) or not LinksOn() then return false end
+	if U.IsSecret(message) or not ns.On("links") then return false end
 	local linked = Linkify(message)
 	if linked ~= message then return false, linked, ... end
 	return false
@@ -263,8 +243,7 @@ end
 -- chat draws it, so it comes with its own words (the game's own unveiling, the same as that link).
 
 local function UnveilFilter(_, _, _, ...)
-	local settings = Settings()
-	if not (settings and settings.uncensor) then return false end
+	if not ns.On("uncensor") then return false end
 	local info = C_ChatInfo
 	local lineID = select(10, ...)
 	if not (info and info.IsChatLineCensored and info.UncensorChatLine) or type(lineID) ~= "number" then return false end
@@ -329,7 +308,7 @@ local function LinkTexts(frame, depth)
 end
 
 local function LinkGuildWindows()
-	if not LinksOn() then return end
+	if not ns.On("links") then return end
 	for _, name in ipairs(GUILD_WINDOWS) do
 		local window = _G[name]
 		if window and window.IsShown and window:IsShown() then
@@ -365,7 +344,7 @@ local function WatchGuildWindows()
 			return
 		end
 		-- The game filled the guild's texts again: their links again (once for a burst).
-		linkSoon()
+		if ns.On("links") then linkSoon() end
 	end)
 end
 
@@ -379,11 +358,9 @@ local function Button(frame)
 	-- (the kit's grid glyph, gold under the mouse: the note icon stays for your notes on players)
 	local icon = Skin.Glyph(button, "grid", BUTTON_SIZE - 4)
 	icon:SetPoint("CENTER")
+	icon:SetVertexColor(Skin.ScreenRGB("label"))
 	button:HookScript("OnEnter", function() Skin.GlyphOn(icon, "grid") end)
-	button:HookScript("OnLeave", function()
-		local c = ScreenColors().label
-		icon:SetVertexColor(c[1], c[2], c[3])
-	end)
+	button:HookScript("OnLeave", function() icon:SetVertexColor(Skin.ScreenRGB("label")) end)
 	button:SetScript("OnClick", function() W.CopyChat(frame) end)
 	Skin.Tooltip(button, { L.COPY_TITLE, L.CHAT_COPY_BUTTON_TIP }, "ANCHOR_TOPLEFT")
 	-- Beside it, the search of the same lines (Search.lua): shown and faded with it.
@@ -394,10 +371,7 @@ local function Button(frame)
 	search.icon:SetSize(BUTTON_SIZE - 6, BUTTON_SIZE - 6)
 	search.icon:SetPoint("CENTER")
 	search.icon:SetTexture(SEARCH_ICON)
-	local function Tint(role)
-		local c = ScreenColors()[role]
-		search.icon:SetVertexColor(c[1], c[2], c[3])
-	end
+	local function Tint(role) search.icon:SetVertexColor(Skin.ScreenRGB(role)) end
 	Tint("label")
 	search:HookScript("OnEnter", function() Tint("gold") end)
 	search:HookScript("OnLeave", function() Tint("label") end)
@@ -411,14 +385,9 @@ local function Button(frame)
 	return button
 end
 
-local function ArrowsOn()
-	local settings = Settings()
-	return settings and settings.arrowHistory and true or false
-end
-
 -- Up: one message further back; Down: one closer, then your text again.
 local function Browse(box, key)
-	if not ArrowsOn() or (key ~= "UP" and key ~= "DOWN") then return end
+	if not ns.On("arrowHistory") or (key ~= "UP" and key ~= "DOWN") then return end
 	local history = History()
 	if not history[1] then return end
 	local state = browsing[box]
@@ -443,8 +412,7 @@ local function Browse(box, key)
 	if box.SetCursorPosition then box:SetCursorPosition(#text) end
 end
 
--- Another line to write in (the messages' answer line): the same arrows through what you sent, and what is sent
--- there remembered too.
+-- A line to write in (the chat's, the messages' answer line): Up and Down go through what you sent.
 function ns.ArrowHistory(box)
 	box:HookScript("OnArrowPressed", Browse)
 	box:HookScript("OnEditFocusLost", function(self) browsing[self] = nil end)
@@ -466,15 +434,11 @@ local function Watch()
 				Remember(text)
 				browsing[self] = nil
 			end)
-			box:HookScript("OnArrowPressed", Browse)
+			ns.ArrowHistory(box)
 			box:HookScript("OnEditFocusGained", function(self)
 				browsing[self] = nil
 				-- The arrows to the box while you type (asked again each time: never lost).
-				if ArrowsOn() and self.SetAltArrowKeyMode then U.Safe(self.SetAltArrowKeyMode, self, false) end
-			end)
-			box:HookScript("OnEditFocusLost", function(self) browsing[self] = nil end)
-			box:HookScript("OnTextChanged", function(self, userInput)
-				if userInput and not self.wandererSetting then browsing[self] = nil end
+				if ns.On("arrowHistory") and self.SetAltArrowKeyMode then U.Safe(self.SetAltArrowKeyMode, self, false) end
 			end)
 		end
 	end
@@ -487,21 +451,6 @@ local arrowsApplied = false -- the arrows set here (else they are the game's or 
 -- new windows included, only when you chose a size (the slider's lowest step
 -- leaves the game's own). Each window's size before is kept (per character) and
 -- given back when you return to the game's size or turn the chat's options off.
-
-local function ChatWindows()
-	local list = {}
-	for index = 1, (NUM_CHAT_WINDOWS or 10) do
-		local frame = _G["ChatFrame" .. index]
-		if frame then list[#list + 1] = { index = index, frame = frame } end
-	end
-	-- Whisper windows the game opened apart.
-	for _, name in ipairs(type(CHAT_FRAMES) == "table" and CHAT_FRAMES or {}) do
-		local frame = _G[name]
-		local index = frame and frame.GetID and frame:GetID()
-		if index and index > (NUM_CHAT_WINDOWS or 10) then list[#list + 1] = { index = index, frame = frame } end
-	end
-	return list
-end
 
 local function SizeOf(window)
 	local _, size = U.Safe(GetChatWindowInfo, window.index)
@@ -525,11 +474,10 @@ end
 local function FontSizes()
 	local db = ns.DB()
 	local before = type(db.fontBefore) == "table" and db.fontBefore or {}
-	local settings = Settings()
-	local size = settings and settings.fontSize
+	local size = ns.On() and ns.Settings().fontSize
 	if size and size <= ns.GAME_SIZE then size = nil end
 	if size then
-		for _, window in ipairs(ChatWindows()) do
+		for _, window in ipairs(ns.ChatWindows()) do
 			local current = SizeOf(window)
 			if before[window.index] == nil and current then before[window.index] = current end
 			if current ~= size then SetSize(window, size) end
@@ -537,7 +485,7 @@ local function FontSizes()
 		db.fontBefore = before
 	elseif next(before) then
 		-- The game's size again (or the chat's options off): each window as it was.
-		for _, window in ipairs(ChatWindows()) do
+		for _, window in ipairs(ns.ChatWindows()) do
 			local old = before[window.index]
 			if old and SizeOf(window) ~= old then SetSize(window, old) end
 		end
@@ -546,18 +494,20 @@ local function FontSizes()
 end
 ns.ApplyFontSize = FontSizes
 
+local driver -- what shows and fades the copy buttons
+
 function ns.RefreshComfort()
 	FontSizes()
 	Watch()
-	local settings = Settings()
-	local arrows = ArrowsOn()
+	local arrows = ns.On("arrowHistory")
 	if arrows or arrowsApplied then
 		for _, box in ipairs(EditBoxes()) do
 			if box.SetAltArrowKeyMode then U.Safe(box.SetAltArrowKeyMode, box, not arrows) end
 		end
 	end
 	arrowsApplied = arrows
-	local copy = settings and settings.copyButton and true or false
+	local copy = ns.On("copyButton")
+	if driver then driver:SetShown(copy) end -- (hidden, it sleeps)
 	for _, button in pairs(buttons) do
 		if not copy then
 			button.tween:Set(0)
@@ -584,10 +534,8 @@ function ns.InitComfort()
 	WatchLog()
 	WatchLinks()
 	WatchGuildWindows()
-	Watch()
-	ns.RefreshComfort()
 	local since, awake = 0, false
-	local driver = CreateFrame("Frame")
+	driver = CreateFrame("Frame")
 	driver:SetScript("OnUpdate", function(_, elapsed)
 		since = since + elapsed
 		local check = since >= CHECK_EVERY
@@ -609,4 +557,5 @@ function ns.InitComfort()
 			end
 		end
 	end)
+	ns.RefreshComfort()
 end

@@ -50,7 +50,7 @@ local function Drop(card)
 		end
 	end
 	card:Hide()
-	card.key, card.sound = nil, nil
+	card.key = nil
 	pool[#pool + 1] = card
 	Layout()
 end
@@ -70,7 +70,7 @@ local function Make()
 	local margin = Skin.Margin()
 	card.kicker = Skin.CreateKicker(card)
 	-- (the game look: the game's small gold title, written as it is)
-	card.game = rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows()
+	card.game = Skin.GameWindows()
 	if card.game and _G.GameFontNormalSmall then card.kicker:SetFontObject(Skin.FontFor("GameFontNormalSmall")) end
 	card.kicker:SetPoint("TOPLEFT", card, "TOPLEFT", margin, -margin)
 	card.title = Skin.Text(card, "GameFontNormal", "text")
@@ -84,7 +84,6 @@ local function Make()
 	card.body:SetMaxLines(3)
 	Skin.CloseButton(card, function() Drop(card) end)
 	card.buttons = {}
-	card.tween = U.Tween(0)
 	return card
 end
 
@@ -97,17 +96,16 @@ local function Button(card, index, spec)
 			if self.run then self.run() end
 			Drop(card)
 		end, nil, BUTTON_HEIGHT)
-		Skin.Tooltip(button, function(self) return self.tip and self.tip() end)
 		card.buttons[index] = button
 	end
 	button:SetLabel(spec[1])
-	button.run, button.tip = spec[2], spec[3]
+	button.run = spec[2]
 	return button
 end
 
--- A card: { key, kind, kicker, title, body, buttons = { { label, run, tooltip } }, sound, stale, waits }. One of the
+-- A card: { key, kind, kicker, title, body, buttons = { { label, run } }, waits }. One of the
 -- same key shown is renewed instead. Made while you are busy (hidden then), it goes if you stay busy long
--- (waits: it stays); its sound rings when it is first seen. A new card of a rated kind within a minute of the last one: none (nil).
+-- (waits: it stays). A new card of a rated kind within a minute of the last one: none (nil).
 function ns.Card(spec)
 	local card
 	for _, shown in ipairs(cards) do
@@ -123,12 +121,11 @@ function ns.Card(spec)
 		card.key = spec.key
 		card.tween = U.Tween(0)
 		card:SetAlpha(0)
-		card.sound = spec.sound
 		cards[#cards + 1] = card
 		while #cards > MOST do Drop(cards[1]) end
 	end
 	card.left = LIFE[spec.kind] or 120
-	card.stale = spec.stale or (ns.Busy() and not spec.waits and GetTime() + STALE) or nil
+	card.stale = ns.Busy() and not spec.waits and GetTime() + STALE or nil
 	card.kicker:SetText(card.game and (spec.kicker or "") or U.Upper(spec.kicker or ""))
 	card.title:SetText(spec.title or "")
 	card.body:SetText(spec.body or "")
@@ -161,12 +158,8 @@ end
 local function Step(elapsed)
 	for index = #cards, 1, -1 do
 		local card = cards[index]
-		if not ((U.Hovered and U.Hovered(card)) or card:IsMouseOver()) then card.left = card.left - elapsed end
+		if not U.Hovered(card) then card.left = card.left - elapsed end
 		if card.stale and GetTime() > card.stale then card.left = math.min(card.left, 0) end
-		if card.sound then
-			if card.left > 0 then U.PlaySound(card.sound) end
-			card.sound = nil
-		end
 		local alpha = card.tween:Step(card.left > 0 and 1 or 0, elapsed, FADE_IN, FADE_OUT)
 		card:SetAlpha(alpha)
 		if card.left <= 0 and alpha <= 0 then Drop(card) end
@@ -175,15 +168,11 @@ end
 
 -- The name card's greeting (Social.lua) ------------------------------------------------------------------------
 
--- The words to say, by the hour (the evening from 6 pm, the night from 10 pm for a goodbye).
-local function Saying(kind, names)
+-- The words to say, by the hour (the evening from 6 pm).
+function ns.Saying(name)
 	local hour = tonumber(date("%H")) or 12
-	local time = (hour >= 18 or hour < 5) and "_EVENING" or ""
-	if kind == "bye" and (hour >= 22 or hour < 5) then time = "_NIGHT" end
-	local key = (kind == "greet" and "SAY_HELLO" or "SAY_BYE") .. (#names > 2 and "_ALL" or "") .. time
-	return L[key]:format(ns.Names(names))
+	return ((hour >= 18 or hour < 5) and L.SAY_HELLO_EVENING or L.SAY_HELLO):format(name)
 end
-ns.Saying = Saying
 
 -- The first time: the tabs offered ------------------------------------------------------------------------------
 
