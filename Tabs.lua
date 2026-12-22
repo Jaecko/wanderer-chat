@@ -26,14 +26,7 @@ local function TabName(tab)
 	return L["CHAT_TAB_" .. tab.key:upper()]
 end
 
--- The chat window of this name, shown or docked (its index).
-local function WindowIndex(name)
-	if not GetChatWindowInfo then return end
-	for index = 1, NUM_CHAT_WINDOWS or 10 do
-		local existing, _, _, _, _, _, shown, _, docked = GetChatWindowInfo(index)
-		if Clean(existing) == name and (shown or docked) then return index end
-	end
-end
+local WindowIndex = U and U.ChatWindowIndex
 
 -- Whether one of the tabs is there already (the first offer is then not made).
 function ns.AnyChatTab()
