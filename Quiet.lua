@@ -284,7 +284,7 @@ local function Make()
 	-- tall as they come higher, the kicker and title 29 under the margin)
 	local height = game and HEIGHT - (Skin.Margin() + 8 + 29 + 5 - GAME_TOP) or HEIGHT
 	window = Skin.Window({
-		name = "WandererChatHidden", title = L.QUIET_TITLE, settings = "ext:chat",
+		name = "WandererChatHidden", title = L.QUIET_TITLE, settings = "ext:chat#CHAT_LOOKINGFOR",
 		point = { "CENTER", UIParent, "CENTER", 0, 80 }, save = "chatHidden", key = "chatHidden",
 		width = WIDTH, height = height, minWidth = 500, minHeight = height - 100, maxWidth = 1100, maxHeight = 900,
 		-- (a controller's stick scrolls the lines too, whichever button is chosen)
