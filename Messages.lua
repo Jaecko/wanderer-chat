@@ -130,6 +130,12 @@ function ns.UnreadMessages()
 	return count
 end
 
+-- "Messages", how many are unread with it (Wanderer's menu, the chat's button).
+function ns.MessagesLabel()
+	local unread = ns.UnreadMessages()
+	return unread > 0 and L.MENU_MESSAGES_UNREAD:format(unread) or L.MESSAGES_TITLE
+end
+
 -- The counts of what is unread, wherever they are shown (the chat's button, Wanderer's menu and bar).
 local function Launchers()
 	ns.RefreshChatWhisperButton()
@@ -208,12 +214,13 @@ local WHO_WAIT = 6 -- seconds before a /who without answer counts as "not found"
 local WHO_MISS_SHOWN = 30 -- seconds the "not found" stays
 local function Friends(name) return ns.FriendList(name) end -- (Social.lua, loaded after)
 
-local function Short(talk, key)
-	return talk.name or (Ambiguate and Clean(Safe(Ambiguate, key, "short"))) or key
-end
+-- A player's name without their realm, as the game cuts it.
+local function Bare(name) return Ambiguate and Clean(Safe(Ambiguate, name, "short")) or name end
+
+local function Short(talk, key) return talk.name or Bare(key) end
 
 local function SameName(name, key, short)
-	return name == key or (Ambiguate and Safe(Ambiguate, name, "short")) == short
+	return name == key or Bare(name) == short
 end
 
 local KNOWN = { "level", "class", "className", "raceName", "zone", "guild", "rank" }
@@ -292,7 +299,7 @@ function ns.AskWho(name, done)
 	whoFor, whoDone = name, mine
 	friendsOpen = FriendsFrame and FriendsFrame:IsShown()
 	Safe(Friends("SetWhoToUi"), true)
-	Safe(send, ('n-"%s"'):format((Ambiguate and Clean(Safe(Ambiguate, name, "short"))) or name))
+	Safe(send, ('n-"%s"'):format(Bare(name)))
 	C_Timer.After(WHO_WAIT, function()
 		if whoDone == mine then EndWho(nil, true) end
 	end)
@@ -324,7 +331,7 @@ end
 local function OnWho()
 	if not whoFor then return end
 	local key = whoFor
-	local short = (Ambiguate and Clean(Safe(Ambiguate, key, "short"))) or key
+	local short = Bare(key)
 	local found
 	for index = 1, Clean(Safe(Friends("GetNumWhoResults"))) or 0 do
 		local entry = Safe(Friends("GetWhoInfo"), index)
@@ -948,7 +955,7 @@ function ns.RefreshMessages()
 	end
 	window.options:SetShown(current ~= nil)
 	Launchers()
-	window.empty:SetText(query ~= "" and L.MESSAGES_NO_MATCH or L.MESSAGES_EMPTY)
+	window.empty:SetText(query ~= "" and L.NOTHING_FOUND or L.MESSAGES_EMPTY)
 	window.empty:SetShown(not all[1])
 	if not current then
 		SetHeader(L.MESSAGES_TITLE)
@@ -1317,7 +1324,7 @@ local function Existing(name)
 	if type(name) ~= "string" or name == "" then return nil end
 	local store = Store()
 	if store[name] then return name end
-	local short = Ambiguate and Clean(Safe(Ambiguate, name, "short")) or name
+	local short = Bare(name)
 	for key, talk in pairs(store) do
 		if talk.name == short or (key:match("^(.-)%-") or key) == name then return key end
 	end
@@ -1397,7 +1404,7 @@ local function OnMessage(event, text, name, guid, bnID, lineID)
 		-- The game gives a protected name: shown as is, never kept.
 		if not U.IsSecret(name) then talk.name = name end
 	else
-		talk.name = Ambiguate and Clean(Safe(Ambiguate, key, "short")) or key
+		talk.name = Bare(key)
 		guid = Clean(guid)
 		if guid then
 			local className, class, raceName, race, sex = Safe(GetPlayerInfoByGUID, guid)
@@ -1762,10 +1769,7 @@ local function MakeChatButton()
 	button.count:SetPoint("BOTTOM", button, "BOTTOM", 0, 3)
 	button.friends = friends
 	button:SetScript("OnClick", function() ns.ToggleMessages() end)
-	Skin.Tooltip(button, function()
-		local unread = ns.UnreadMessages()
-		return unread > 0 and L.MENU_MESSAGES_UNREAD:format(unread) or L.MESSAGES_TITLE
-	end)
+	Skin.Tooltip(button, ns.MessagesLabel)
 	-- With the social button: shown, hidden and faded as it is.
 	social:HookScript("OnShow", ns.RefreshChatWhisperButton)
 	social:HookScript("OnHide", ns.RefreshChatWhisperButton)

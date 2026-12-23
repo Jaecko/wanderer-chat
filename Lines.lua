@@ -42,7 +42,7 @@ function ns.PadWrite(text)
 	end
 	if not kind then return false end
 	local place = who and ns.Who(who) or _G[kind] or kind
-	Skin.AskText(L.LINES_WRITE:format(place), rest or "", function(words)
+	Skin.AskText(L.WRITE_TO:format(place), rest or "", function(words)
 		words = strtrim(words or "")
 		if words == "" then return end
 		local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage

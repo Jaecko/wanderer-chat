@@ -369,14 +369,14 @@ local function Fill(who)
 	local info = ns.PersonInfo(who.full, who.guid)
 	card.who, card.info = who, info
 	local m = card.margin
-	local kicker = (info.guildmate and L.CARD_GUILD) or (info.mine and L.CARD_MINE) or (info.group and L.CARD_GROUP) or L.CARD_PLAYER
+	local kicker = (info.guildmate and L.CARD_GUILD) or (info.mine and L.CARD_MINE) or (info.group and L.CARD_GROUP) or L.COL_PLAYER
 	card.kicker:SetText(card.game and kicker or U.Upper(kicker))
 	card.name:SetText(info.name)
 	card.name:SetTextColor(U.ClassRGB(info.class, "gold"))
 	-- (the chips: a friend, in your group when the heading says otherwise)
 	local chips = {}
 	if info.friend then chips[#chips + 1] = { L.RELATION_FRIEND, "blue" } end
-	if info.group and (info.guildmate or info.mine) then chips[#chips + 1] = { L.CARD_GROUP_CHIP, "green" } end
+	if info.group and (info.guildmate or info.mine) then chips[#chips + 1] = { L.GROUP, "green" } end
 	for index, chip in ipairs(card.chips) do chip:Set(chips[index] and chips[index][1], chips[index] and chips[index][2]) end
 	-- (as wide as its longest line, within reason; the lines not known hidden, whoever the card was for before)
 	local words, width = Rows(info), math.max(WIDTH, U.Measure(card.name, "GetStringWidth", 0) + m * 2 + 60)

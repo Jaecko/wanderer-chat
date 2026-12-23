@@ -152,7 +152,7 @@ local function OnHeard(line)
 	ns.Card({ key = "mention:" .. (line.who or ""), kind = "mention", kicker = ns.Where(line), waits = true,
 		title = L.MENTION_TITLE:format(ns.Named(line.who, line.guid)),
 		body = L.RP_TITLE_QUOTED:format(ns.Excerpt(line.text, EXCERPT)),
-		buttons = { { L.GLASS_REPLY, function() ns.Answer(line) end },
+		buttons = { { L.REPLY, function() ns.Answer(line) end },
 			chatType and { L.READ, function() ns.ShowTabOf(chatType, line.kind == "channel" and line.channel or nil) end } or nil } })
 end
 

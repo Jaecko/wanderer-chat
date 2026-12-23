@@ -677,7 +677,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- (built on Wanderer's API 38: an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 38 then return W.Print(L.NEEDS_WANDERER) end
+	if (W.API or 1) < 43 then return W.Print(L.NEEDS_WANDERER) end -- (43: the shared words, durations, letters)
 	ns.Heard, ns.GuildRead = U.Signal(), U.Signal()
 	ONLINE = U.FormatPattern(ERR_FRIEND_ONLINE_SS or "|Hplayer:%s|h[%s]|h has come online.")
 	W.RegisterExtension({
@@ -689,10 +689,7 @@ function ns.Init()
 		defaults = ns.DEFAULTS,
 		ranges = { ["chat.fontSize"] = { ns.GAME_SIZE, 24, 1 } },
 		launcher = {
-			label = function()
-				local unread = ns.UnreadMessages()
-				return unread > 0 and L.MENU_MESSAGES_UNREAD:format(unread) or L.MESSAGES_TITLE
-			end,
+			label = function() return ns.MessagesLabel() end,
 			open = function() ns.ToggleMessages() end,
 			shown = function() return ns.On("messagesWindow") end,
 			attention = function() return ns.On("messagesWindow") and ns.UnreadMessages() > 0 end,

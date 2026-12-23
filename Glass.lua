@@ -1423,7 +1423,7 @@ local function Build()
 	end)
 	pin.close:SetPoint("RIGHT", pin, "RIGHT", -4, 0)
 	Skin.Tooltip(pin.close, { L.GLASS_DISMISS }, "ANCHOR_TOP")
-	pin.reply = Skin.CreateLink(pin, L.GLASS_REPLY, function()
+	pin.reply = Skin.CreateLink(pin, L.REPLY, function()
 		local entry = pending[#pending]
 		if not entry then return end
 		Forget(entry.name)

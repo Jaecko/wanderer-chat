@@ -75,7 +75,7 @@ local function Draw()
 		local shown = list.GetNumVisibleLines and Clean(Safe(list.GetNumVisibleLines, list)) or 10
 		list:SetScrollOffset(math.max(0, #lines - marked - math.floor(shown / 2)))
 	end
-	window.count:Set(query ~= "" and (found[1] and ("%d / %d"):format(at, #found) or L.SEARCH_NONE) or nil,
+	window.count:Set(query ~= "" and (found[1] and ("%d / %d"):format(at, #found) or L.NOTHING_FOUND) or nil,
 		found[1] and "gold" or "grey")
 	window.empty:SetShown(lines[1] == nil)
 	for _, button in ipairs({ window.older, window.newer }) do button:SetAlpha(found[2] and 1 or 0.4) end
@@ -139,7 +139,7 @@ local function Make()
 			end
 			-- (room for the count at its longest, in every language)
 			self.count = Skin.Chip(self)
-			self.count:Set(L.SEARCH_NONE, "grey")
+			self.count:Set(L.NOTHING_FOUND, "grey")
 			local room = self.count:GetWidth()
 			self.count:Set(("%d / %d"):format(MOST, MOST), "gold")
 			room = math.ceil(math.max(room, self.count:GetWidth()))
