@@ -393,9 +393,7 @@ function ns.LineList(window, most, empty)
 	list:EnableMouseWheel(true)
 	list:SetScript("OnMouseWheel", list.Wheel)
 	window.list = list
-	window.empty = Skin.Text(window, "GameTooltipText", "muted")
-	window.empty:SetPoint("CENTER", list, "CENTER")
-	window.empty:SetText(empty)
+	window.empty = Skin.Empty(list, empty)
 	return list
 end
 
@@ -677,7 +675,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- (built on Wanderer's API 38: an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 43 then return W.Print(L.NEEDS_WANDERER) end -- (43: the shared words, durations, letters)
+	if (W.API or 1) < 44 then return W.Print(L.NEEDS_WANDERER) end -- (43: the shared words, durations, letters)
 	ns.Heard, ns.GuildRead = U.Signal(), U.Signal()
 	ONLINE = U.FormatPattern(ERR_FRIEND_ONLINE_SS or "|Hplayer:%s|h[%s]|h has come online.")
 	W.RegisterExtension({

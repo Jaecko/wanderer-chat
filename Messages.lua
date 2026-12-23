@@ -400,7 +400,7 @@ local BUBBLE_BACKDROP = {
 	insets = { left = 3, right = 3, top = 3, bottom = 3 },
 }
 local BUBBLE_LOOK = {
-	them = { bg = { 0.05, 0.05, 0.07, 0.88 }, edge = { 0.55, 0.55, 0.6, 0.9 }, text = { 0.95, 0.93, 0.88 } },
+	them = { bg = { 0.05, 0.05, 0.07, 0.88 }, edge = { 0.55, 0.55, 0.6, 0.9 }, text = Skin.COLORS.text },
 	me = { bg = { 0.2, 0.14, 0.04, 0.88 }, edge = { Skin.COLORS.gold[1], Skin.COLORS.gold[2], Skin.COLORS.gold[3], 0.75 },
 		text = Skin.COLORS.onGold or { 1, 0.96, 0.84 } },
 }
@@ -520,10 +520,8 @@ end
 
 -- The thread taken there, within what there is to see, its bar with it.
 local function ScrollThread(value)
-	local shown = thread:GetHeight() or 0
-	value = math.max(0, math.min(value, used.height - shown))
-	thread:SetVerticalScroll(value)
-	thread.bar:Set(used.height, shown, value)
+	thread.total = used.height
+	thread:ScrollTo(value)
 end
 local function ScrollToEnd() ScrollThread(used.height) end
 
@@ -625,11 +623,11 @@ local function PadHint()
 	if hint:IsShown() == shown and thread.hintRoom == shown then return end
 	-- (the reading position kept: back to the last message only when it was there already)
 	local before = math.max(0, used.height - (thread:GetHeight() or 0))
-	local atEnd = (thread:GetVerticalScroll() or 0) >= before - 2
+	local atEnd = thread.offset >= before - 2
 	hint:SetShown(shown)
 	thread.hintRoom = shown
 	thread:SetPoint("BOTTOMRIGHT", input, "TOPRIGHT", 0, shown and HINT_ROOM or THREAD_GAP)
-	local function Settle() ScrollThread(atEnd and used.height or thread:GetVerticalScroll() or 0) end
+	local function Settle() ScrollThread(atEnd and used.height or thread.offset) end
 	Settle()
 	-- (and again once the game has laid the shorter or taller thread out, unless redrawn meanwhile)
 	local draws = thread.draws
@@ -741,7 +739,7 @@ end
 
 -- The kit's quiet "..." button, shown and hidden here (on the row shown, under the mouse); below: its tooltip
 -- under it.
--- (tip: its own words, read by a kit that knows opts.tip; an older one keeps the row's)
+-- (tip: its own words)
 local function MoreButton(parent, onClick, below, tip)
 	local more
 	more = Skin.RowMore(parent, function() onClick(more) end, nil, nil, { manual = true, below = below, tip = tip })
@@ -756,7 +754,7 @@ end
 local ROW_PAD = 8
 local EDGE_WIDTH = 2
 local TEXT_LEFT = ROW_PAD + ROW_PORTRAIT + ROW_PAD
-local MORE_COLUMN = Skin and rawget(Skin, "ROW_MORE") or 26 -- (the kit's "..." column, Skin.ROW_MORE: read only once Wanderer is known recent enough)
+local MORE_COLUMN = Skin.ROW_MORE -- (the kit's "..." column)
 local NAME_ROOM = LIST_WIDTH - TEXT_LEFT - MORE_COLUMN - 4
 
 -- Its look, as it is now: shown, under the mouse, or neither.
@@ -900,7 +898,7 @@ local function FillRow(row, entry)
 end
 
 -- The search over the people: their name or a word of the conversation.
-local SEARCH_HEIGHT = 28 -- the search, then 8 pixels
+local SEARCH_HEIGHT = 32 -- the search, then 8 pixels
 local function Matches(entry, query)
 	if query == "" then return true end
 	local name = (entry.talk.name or entry.key)
@@ -1075,7 +1073,7 @@ local function CreateWindow()
 				local line = Skin.Rule(window, true, 0.2)
 				line:SetPoint("TOPLEFT", list, "TOPRIGHT", 6, 0)
 				line:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 6, 0)
-				window.empty = Skin.Text(list, "GameTooltipTextSmall", "muted")
+				window.empty = Skin.Empty(list, L.MESSAGES_EMPTY)
 				-- Search: a name or a word.
 				window.search = Skin.CreateInput(list, "WandererChatMessagesSearch", 40, {
 					hint = L.MESSAGES_SEARCH,
@@ -1085,22 +1083,13 @@ local function CreateWindow()
 					end,
 					onEscape = function(self) self:SetText("") self:ClearFocus() end,
 				})
-				window.search:SetHeight(20)
 
 				window.search:SetPoint("TOPLEFT", list, "TOPLEFT", 0, 0)
 				window.search:SetPoint("RIGHT", list, "RIGHT", 0, 0)
-				window.empty:SetPoint("TOPLEFT", list, "TOPLEFT", 4, -SEARCH_HEIGHT - 4)
-				window.empty:SetPoint("RIGHT", list, "RIGHT", -4, 0)
-				window.empty:SetText(L.MESSAGES_EMPTY)
-				list:EnableMouseWheel(true)
-				list:SetScript("OnMouseWheel", function(_, delta)
-					listOffset = math.max(0, listOffset - delta)
+				window.listBar = Skin.RowScroller(list, function(offset)
+					listOffset = offset
 					ns.RefreshMessages()
-				end)
-				window.listBar = Skin.ScrollBar(list, function(offset)
-					listOffset = math.floor(offset + 0.5)
-					ns.RefreshMessages()
-				end)
+				end, { step = 2 })
 				window.listBar:SetPoint("TOPRIGHT", list, "TOPRIGHT", 0, -SEARCH_HEIGHT)
 				window.listBar:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", 0, 0)
 
@@ -1169,7 +1158,7 @@ local function CreateWindow()
 				input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 				-- (Up and Down through what you sent, as in the game's line; hooked once its own scripts are set)
 				if ns.ArrowHistory then ns.ArrowHistory(input) end
-				thread = CreateFrame("ScrollFrame", "WandererChatMessagesHistory", window)
+				thread = Skin.Scroller(window, { name = "WandererChatMessagesHistory", inside = true, step = SCROLL_STEP })
 				-- Room for the name and both lines of who they are, always: nothing
 				-- moves when a line comes (an answer to "look them up").
 				header:SetText("Ag")
@@ -1190,27 +1179,19 @@ local function CreateWindow()
 				window.padHint:Hide()
 				-- Its width is known from the window's (the frame may not be laid out yet).
 				thread.width = ThreadRoom(window:GetWidth())
-				thread.bar = Skin.ScrollBar(window, ScrollThread)
-				thread.bar:SetPoint("TOPRIGHT", thread, "TOPRIGHT", 0, 0)
-				thread.bar:SetPoint("BOTTOMRIGHT", thread, "BOTTOMRIGHT", 0, 0)
 				-- An empty conversation says so, calmly, in its middle.
 				window.emptyThread = Skin.Text(window, "GameTooltipText", "muted")
 				window.emptyThread:SetPoint("LEFT", thread, "LEFT", 16, 0)
 				window.emptyThread:SetPoint("RIGHT", thread, "RIGHT", -16, 0)
 				window.emptyThread:SetJustifyH("CENTER")
 				window.emptyThread:Hide()
-				thread.content = CreateFrame("Frame", nil, thread)
+				thread.content = thread.canvas
 				thread.content:SetSize(thread.width, 1)
-				thread:SetScrollChild(thread.content)
 				-- A click in the conversation, beside the bubbles: the answer line taken, ready to write (a keyboard's).
 				thread:EnableMouse(true)
 				thread.padIgnored = true -- (a controller has no keyboard to write with: never a stop on its way)
 				thread:SetScript("OnMouseUp", function(_, button)
 					if button == "LeftButton" and current and input:IsShown() and not U.UsingPad() then input:SetFocus() end
-				end)
-				thread:EnableMouseWheel(true)
-				thread:SetScript("OnMouseWheel", function(self, delta)
-					ScrollThread((self:GetVerticalScroll() or 0) - delta * SCROLL_STEP)
 				end)
 		end,
 		-- The thread is as wide as the window leaves it; the bubbles follow (drawn again when the size settles).

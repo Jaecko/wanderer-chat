@@ -127,11 +127,6 @@ local function Draw()
 	window.bar:Set(#lines, fitted, math.max(0, #lines - fitted - offset))
 end
 
-local function Scroll(delta)
-	offset = offset + delta * 3
-	Draw()
-end
-
 local function Read(frame)
 	lines = U.ChatLines(frame, MOST)
 	for _, line in ipairs(lines) do line.text = ns.Unpainted(line.text) end
@@ -199,16 +194,13 @@ local function Make()
 			area:SetPoint("TOPLEFT", self, "TOPLEFT", self.margin, -(self.margin + head))
 			area:SetPoint("RIGHT", self, "RIGHT", -self.margin, 0)
 			area:SetHeight(ROWS * rowHeight)
-			area:EnableMouseWheel(true)
-			area:SetScript("OnMouseWheel", function(_, delta) Scroll(delta > 0 and 1 or -1) end)
-			self.bar = Skin.ScrollBar(self, function(above)
-				offset = #lines - fitted - math.floor(above + 0.5)
+			self.bar = Skin.RowScroller(area, function(above)
+				offset = #lines - fitted - above
 				Draw()
-			end)
+			end, { parent = self })
 			self.bar:SetPoint("TOPRIGHT", area, "TOPRIGHT", 0, 0)
 			self.bar:SetPoint("BOTTOMRIGHT", area, "BOTTOMRIGHT", 0, 0)
-			self.empty = Skin.Text(self, "GameTooltipText", "muted")
-			self.empty:SetPoint("CENTER", area, "CENTER")
+			self.empty = Skin.Empty(area)
 			self.tab = Skin.SmallButton(self, L.LINES_TAB, Tabs)
 			self.tab:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", self.margin, self.margin)
 			self.say = Skin.SmallButton(self, L.LINES_SAY, function(button)

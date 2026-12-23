@@ -33,11 +33,11 @@ local Safe, Clean = U and U.Safe, U and U.Clean
 local INK = { 0.055, 0.059, 0.071 } -- #0E0F12
 local WORDS = { 0.91, 0.894, 0.855 } -- #E8E4DA, the words of a line
 local VIOLET = { 0.886, 0.545, 0.91 } -- #E28BE8, a whisper's edge
-local GOLD = (rawget(Skin, "SCREEN_COLORS") or Skin.COLORS).gold
+local GOLD = Skin.SCREEN_COLORS.gold
 local TAB_HOVER = { 1, 1, 1 }
 local TAB_WORDS = { 0.96, 0.95, 0.92 } -- a tab not shown: soft, still readable on the ground
 -- (the palette's muted, as a color code: the hour and the quiet words)
-local MUTED = (rawget(Skin, "SCREEN_COLORS") or Skin.COLORS).muted or (rawget(Skin, "SCREEN_COLORS") or Skin.COLORS).text
+local MUTED = Skin.SCREEN_COLORS.muted
 local MUTED_HEX = U.ColorCode(MUTED[1], MUTED[2], MUTED[3])
 local VEIL, VEIL_SOLID = 0.45, 0.55 -- the veil at rest: its darkness under the words, the part of the width before it fades
 local GROUND = 0.55 -- the ground under the mouse
