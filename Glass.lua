@@ -20,8 +20,7 @@ local L = ns.L
 -- drawn. Nothing of the game's is replaced: no format string, no AddMessage of ours, no filter changing who said
 -- it. A secret line (the game's, during a fight) is never read: it stays as the game made it, as does any line
 -- not understood (another addon's format).
--- A window taken apart and the combat log keep the game's look. Off, or another addon dressing the chat
--- (ElvUI, Prat, Chattynator): every piece back exactly as it was, the rewritten lines given their words back.
+-- A window taken apart and the combat log keep the game's look. Off: every piece back exactly as it was, the rewritten lines given their words back.
 -- Also here: shorter channel names ("[2. Trade - City]" as "[2. Trade]") for the game's own look, a filter.
 
 local W = Wanderer
