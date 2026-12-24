@@ -1,7 +1,7 @@
 # Wanderer Chat
 
 Presence without taking room: the chat stays the one place to read, and only what is for you comes up beside it. Made for World of Warcraft Forever.
-An extension of [Wanderer](https://github.com/Jaecko/wanderer): it needs Wanderer 1.4.253 or later.
+A module of [Wanderer](https://github.com/Jaecko/wanderer): it comes with it, in the same download and with the same version.
 
 - The alerts, beside the chat (moved with Wanderer's placing mode): your name said where you could not read it (another tab in front, the chat faded, you busy), with a button to answer.
 - In the chat: a line that names you (or one of the other names you gave: a nickname, your main) is in gold, and its tab gets a small gold dot; in the General tab, your guild and your group stand out a little. A sound for your name, when asked for.
